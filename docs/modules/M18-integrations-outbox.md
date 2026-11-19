@@ -1,0 +1,22 @@
+<!-- Extracted from docs/source/module-specs.md. Source of truth is that file. -->
+# M18 — Integrations, Outbox and Notifications
+
+**Accountable owner: **Integration Platform Lead   **Status: **v0.1 — review baseline
+
+| **Specification area** | **Contract** |
+| --- | --- |
+| Purpose / outcome | Isolate external vendors behind replaceable adapters and guarantee durable, observable processing of outbound requests and inbound callbacks. |
+| In scope | Provider configuration; simulated/sandbox/official modes; NADRA/identity; Sehat Card Plus payer; SMS/OTP/push; PACS/DICOM; LIS/RIS; attendance devices where approved; FHIR outbound boundary; OutboxEvent; webhook signature/replay handling; retries/backoff/circuit breaker; dead-letter/reconciliation; notification delivery status. |
+| Out of scope / boundaries | Owning patient identity, clinical, finance or imaging business rules; storing PACS images; deciding payer adjudication; internal REST API between HMS modules. |
+| Actors | Integration worker/service principal; integration administrator; provider; module owner; authorized reconciliation operator; patient/staff notification recipient. |
+| Screens / user surfaces | Provider config/environment; connection/health status; integration attempts; outbox backlog; dead-letter/reconciliation queue; webhook receipt history; notification status; official provider activation checklist. |
+| Canonical data ownership | IntegrationProviderConfig, OutboxEvent, WebhookReceipt, IntegrationAttempt, ReconciliationCase, Notification; source module records such as PatientIdentity, PayerClaim, ImagingStudy. |
+| Primary workflow | Owning module commits business event + OutboxEvent in one DB transaction -> worker claims pending event -> maps domain payload to provider schema -> calls adapter using provider idempotency where available -> records outcome/attempt/retry -> callback receiver verifies signature/replay/provider event ID -> stores receipt/enqueues processing -> worker calls shared domain command -> reconcile ambiguous/late state -> update source record and notify as allowed. |
+| Business rules / validations | Provider interfaces are replaceable. Development providers must simulate success, pending, rejection, timeout, outage and malformed responses and be internally marked SIMULATED. Production enablement requires approved partner specs, credentials, legal/data-sharing authority and conformance testing. External failure degrades integration, never blocks emergency care/discharge/unrelated modules. Outbox atomicity, idempotency, webhook signature and replay protection are mandatory. SMS contains minimum necessary content. FHIR R4 outbound as initial architecture direction; inbound only if later approved. |
+| Permissions / authorization | integration.provider.config.manage; integration.attempt.read; integration.reconciliation.manage; integration.dead_letter.retry_approve; webhook receipt processing by service principal. No user role can reveal provider secrets. |
+| Commands / queries [PROPOSED] | [PROPOSED] processOutboxEvent; verifyAndReceiveWebhook; submitIdentityVerification; submitPayerClaim; sendNotification; reconcileProviderStatus; retryDeadLetterWithApproval; getIntegrationHealth. Provider-specific adapter methods remain internal. |
+| Events [PROPOSED] | [PROPOSED] provider.request.completed; provider.callback.received; integration.reconciliation.opened; notification.delivery.updated; outbox.dead_letter.created. |
+| Failure / degraded behaviour | Timeout/retry uses same idempotency key where provider supports it. Ambiguous submission is reconciled before resubmission. Exhausted retries go to dead-letter/manual review; no silent data loss. Invalid/replayed webhook is rejected and audited. Provider outage does not block core clinical workflow or unrelated modules. |
+| Acceptance / verification | [SOURCE] INT-001..010; AUD-005. Test all simulation outcomes; official mode gated; outbox crash-after-commit; duplicate worker and webhook; signature/replay rejection; retries/dead-letter; no sensitive SMS content; clinical continuity. |
+| Open decisions / owner | [TBD] Official provider schemas, credentials, URLs, algorithms, rate limits, timeouts, callback acknowledgement and SLA; DICOM/FHIR profiles; attendance device protocol/privacy; outbox retention/replay limits and alert thresholds. |
+| SRS traceability | INT-001..010; PAT-009..018; FIN-015; RAD-001..011; AUD-005, AUD-008; NFR-AVL-001..007 |
