@@ -18,7 +18,7 @@ COPY --from=deps /app/node_modules ./node_modules
 
 COPY . .
 
-RUN npx prisma generate
+RUN DATABASE_URL="postgresql://kp:build_only_password@localhost:5432/kp_hms_build?schema=public" npx prisma generate
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
