@@ -36,10 +36,6 @@ services:
       DATABASE_URL: postgresql://kp:${POSTGRES_PASSWORD:-kp_dev_password}@postgres:5432/kp_hms?schema=public
       REDIS_URL: redis://redis:6379
       SESSION_SECRET: ${SESSION_SECRET:-dev-only-change-in-production-secret}
-      # Optional tunable vars — set via .env in production
-      # LOGIN_MAX_FAILED_ATTEMPTS: 5
-      # LOGIN_LOCKOUT_SECONDS: 900
-      # SESSION_MAX_AGE_SECONDS: 28800
     depends_on:
       postgres:
         condition: service_healthy
