@@ -9,6 +9,8 @@ import type { RequestContext } from "@/shared/request-context";
 import type { SqlDb, TxRunner } from "@/shared/sql";
 import { OPD_APPOINTMENT_BOOKED } from "../events";
 import { APPOINTMENT_BOOKED_TEMPLATE, isUuid, validateBooking, type FieldError } from "../domain/booking-rules";
+import { NOT_OFFERED_MESSAGE, type SlotPolicy } from "../domain/schedule-rules";
+import { checkOfferedSlot } from "../queries/doctor-availability";
 import { deterministicUuid } from "../domain/derived-ids";
 import { findAppointmentByKey, insertBookedAppointment } from "../repository/appointment-repository";
 import { toOwnAppointment, type OwnAppointment } from "../queries/own-appointments";
@@ -27,6 +29,11 @@ export interface BookDeps {
   /** The doctor's (user id) one bookable deployment at `at`, or none / more than one. */
   resolveTarget: (tx: SqlDb, doctorUserId: string, at: Date, now: Date) => Promise<TargetResolution>;
   notify: NotifyFn;
+  /**
+   * C-6 (D-79): when given, a doctor who HAS a schedule can only be booked at one of their slot starts. A doctor with no schedule rows keeps the PD-5
+   * behaviour (any future whole minute) unless `policy.requireSchedule` is true. Left out (older callers and tests): no schedule check at all.
+   */
+  slotPolicy?: SlotPolicy;
   now?: () => Date;
   newId?: () => string;
 }
@@ -71,6 +78,13 @@ export async function bookOwnAppointment(deps: BookDeps, input: BookInput): Prom
     // deployments at once all give the same field error: the patient cannot probe who works where.
     if (r.kind !== "ok") return { ok: false, code: "VALIDATION", errors: [{ field: "doctorId", message: "This doctor cannot be booked for that time." }] };
     const t = r.target;
+
+    if (deps.slotPolicy) {
+      const offered = await checkOfferedSlot(tx, t.staffDeploymentId, v.value.scheduledAt, deps.slotPolicy);
+      if (offered === "NOT_OFFERED" || (offered === "NO_SCHEDULE" && deps.slotPolicy.requireSchedule)) {
+        return { ok: false, code: "VALIDATION", errors: [{ field: "scheduledAt", message: NOT_OFFERED_MESSAGE }] };
+      }
+    }
 
     const appointmentId = (deps.newId ?? randomUUID)();
     const row = await insertBookedAppointment(tx, {

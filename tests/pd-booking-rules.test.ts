@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { APPOINTMENT_BOOKED_TEMPLATE, APPOINTMENT_CANCELLED_TEMPLATE, cancellationWindowOpen, CANCEL_MIN_LEAD_MS, isCancellable, validateBooking, validateCancel } from "../src/modules/opd-scheduling/domain/booking-rules";
 import { deterministicUuid } from "../src/modules/opd-scheduling/domain/derived-ids";
-import { NOTIFICATION_TEMPLATES } from "../src/modules/integrations-outbox/domain/notification-templates";
+import { NOTIFICATION_TEMPLATES, renderNotification } from "../src/modules/integrations-outbox/domain/notification-templates";
 import { validateInAppNotification } from "../src/modules/integrations-outbox/domain/notification-rules";
 
 const NOW = new Date("2026-11-17T10:00:00Z");
@@ -81,9 +81,12 @@ describe("cancellation window (V1.2 s.4: start - now >= 24 hours, UTC, server ti
 });
 
 describe("notices and derived ids", () => {
-  it("M18's catalogue knows both template codes, with the appointmentId key and wording still TBD (G-5)", () => {
+  it("M18's catalogue knows both template codes, with the appointmentId key and provisional wording (G-5)", () => {
     for (const c of [APPOINTMENT_BOOKED_TEMPLATE, APPOINTMENT_CANCELLED_TEMPLATE]) {
-      expect(NOTIFICATION_TEMPLATES[c]).toEqual({ code: c, payloadKeys: ["appointmentId"], wording: null });
+      expect(NOTIFICATION_TEMPLATES[c]).toEqual({ code: c, payloadKeys: ["appointmentId"], wording: { title: expect.any(String), body: expect.any(String) } });
+      const r = renderNotification(c, { appointmentId: "a1" });
+      expect(r.title).toBeTruthy();
+      expect(r.body).toBeTruthy();
     }
   });
   it("an appointment id is accepted as a payload value whatever its digits are (a UUID is not a phone number)", () => {

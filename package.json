@@ -15,6 +15,8 @@
     "test": "vitest run",
     "db:seed": "tsx scripts/seed-access-catalogue.ts",
     "db:seed:hospitals": "tsx scripts/seed-dev-hospitals.ts",
+    "db:seed:dev": "tsx scripts/seed-dev-data.ts",
+    "db:seed:demo": "tsx scripts/seed-dev-schedule.ts",
     "pa:cleanup": "tsx scripts/cleanup-pending-patients.ts",
     "gen:catalogue": "node scripts/gen-access-catalogue.mjs"
   },

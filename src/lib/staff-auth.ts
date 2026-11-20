@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { createMemoryRateLimiter, createRedisRateLimiter, type RateLimiter } from "@/shared/rate-limit";
 import { getRedisClient } from "@/shared/redis-client";
-import { createSimulatedResetCodeSender, loadResetPolicy, loadStaffIdentityKeys, type ResetCodeSender, type ResetPolicy, type StaffIdentityKeys } from "@/modules/identity-access";
+import { createResetCodeSender, loadResetPolicy, loadStaffIdentityKeys, type ResetCodeSender, type ResetPolicy, type StaffIdentityKeys } from "@/modules/identity-access";
 
 /** Keys for the keyed CNIC lookup. Throws in production when they are not configured (the commands cannot run without them). */
 let keys: StaffIdentityKeys | undefined;
@@ -33,6 +33,6 @@ export async function getClientKey(): Promise<string> {
 
 export const getResetPolicy = (): ResetPolicy => loadResetPolicy();
 
-/** DEV ONLY until an email provider is chosen: prints the code in the server log and refuses to run in production. */
+/** C-7: real email when EMAIL_PROVIDER=http, else the DEV sender (prints the code; refuses to run in production). */
 let sender: ResetCodeSender | undefined;
-export const getResetCodeSender = (): ResetCodeSender => (sender ??= createSimulatedResetCodeSender());
+export const getResetCodeSender = (): ResetCodeSender => (sender ??= createResetCodeSender());

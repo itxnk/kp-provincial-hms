@@ -67,7 +67,7 @@ describe("Prisma transaction client as SqlDb", () => {
   it("seedAccessCatalogue runs on Prisma's transaction client and is idempotent", async () => {
     for (let i = 0; i < 2; i++) await runner.transaction((tx) => seedAccessCatalogue(tx));
     expect(await count(`SELECT count(*)::int AS n FROM "Role"`)).toBe(23);
-    expect(await count(`SELECT count(*)::int AS n FROM "Permission"`)).toBe(60);
-    expect(await count(`SELECT count(*)::int AS n FROM "RolePermission"`)).toBe(70);
+    expect(await count(`SELECT count(*)::int AS n FROM "Permission"`)).toBe(61);
+    expect(await count(`SELECT count(*)::int AS n FROM "RolePermission"`)).toBe(71);
   });
 });

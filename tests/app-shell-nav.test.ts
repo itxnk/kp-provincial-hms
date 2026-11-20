@@ -34,10 +34,10 @@ describe("app shell navigation", () => {
     expect(activeHref(groups, "/command/users/42")).toBe("/command/users");
     expect(activeHref(groups, "/command/usersX")).toBeNull();
   });
-  it("the real nav only uses hrefs under / or /command and unique hrefs", () => {
+  it("the real nav only uses hrefs under /, /command or /app/:slug and unique hrefs", () => {
     const hrefs = NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    for (const h of hrefs) expect(h === "/home" || h.startsWith("/command/")).toBe(true);
+    for (const h of hrefs) expect(h === "/home" || h.startsWith("/command/") || h.startsWith("/app/:slug/")).toBe(true);
   });
 });
 

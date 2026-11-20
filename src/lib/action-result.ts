@@ -105,7 +105,7 @@ export function toActionFailure(err: unknown, opts: ToActionResultOptions = {}):
     if (fieldErrors) {
       failure.fieldErrors = fieldErrors;
       // A conflict that names the field (for example a CNIC already in use) reads as a correctable form error, not "refresh the page".
-      if (code === "CONFLICT") failure.message = "This person already has an account. Check the highlighted details.";
+      if (code === "CONFLICT") failure.message = "This already exists or overlaps with something that does. Check the highlighted details.";
     }
   }
   return failure;

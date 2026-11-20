@@ -34,6 +34,7 @@ function stubs(over: Partial<Record<keyof PatientApiCommands, unknown>> = {}): S
     getCurrentPatient: { ok: true, patientId: "p-1", patientSessionId: "s-1", authMethod: "PASSWORD" },
     forgotPatientPassword: otp,
     verifyForgotPasswordOtp: { ok: true, resetToken: "T".repeat(43), expiresAt: new Date(NOW.getTime() + 600_000) },
+    verifyAssistedRecovery: { ok: true, resetToken: "A".repeat(43), expiresAt: new Date(NOW.getTime() + 600_000) },
     resetPatientPassword: { ok: true },
   };
   const out: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -71,10 +72,10 @@ const json = async (r: Response) => (await r.json()) as { ok: boolean; data?: Re
 const setCookies = (r: Response) => r.headers.getSetCookie();
 
 describe("route inventory (report 5)", () => {
-  it("has a handler for each of the 15 endpoints and one preflight", () => {
+  it("has a handler for each of the 16 endpoints and one preflight", () => {
     const { api } = setup();
     expect(Object.keys(api).sort()).toEqual(
-      ["claimRequest", "forgot", "forgotVerify", "login", "loginOtpRequest", "loginOtpVerify", "logout", "lookup", "me", "options", "otpResend", "otpVerify", "refresh", "register", "reset", "setPassword"].sort(),
+      ["assistedVerify", "claimRequest", "forgot", "forgotVerify", "login", "loginOtpRequest", "loginOtpVerify", "logout", "lookup", "me", "options", "otpResend", "otpVerify", "refresh", "register", "reset", "setPassword"].sort(),
     );
   });
 });
@@ -201,6 +202,7 @@ describe("generic status mapping (report 3.1, 3.7, 3.8: do not reveal why)", () 
     ["login", "loginPatientWithPassword", { ok: false, code: "AUTHENTICATION_FAILED" }, 401, "AUTHENTICATION_FAILED"],
     ["loginOtpVerify", "verifyPatientLoginOtp", { ok: false, code: "AUTHENTICATION_FAILED" }, 401, "AUTHENTICATION_FAILED"],
     ["forgotVerify", "verifyForgotPasswordOtp", { ok: false, code: "VERIFICATION_FAILED" }, 400, "VERIFICATION_FAILED"],
+    ["assistedVerify", "verifyAssistedRecovery", { ok: false, code: "VERIFICATION_FAILED" }, 400, "VERIFICATION_FAILED"],
     ["reset", "resetPatientPassword", { ok: false, code: "RESET_FAILED" }, 400, "RESET_FAILED"],
     ["refresh", "refreshPatientSession", { ok: false, code: "REFRESH_FAILED" }, 401, "REFRESH_FAILED"],
   ];

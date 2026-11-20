@@ -20,7 +20,7 @@ export interface ForgotPatientPasswordInput {
 /** Same answer whether or not the CNIC and phone match anything (report 3.8 step 4). INVALID_INPUT is about the SHAPE of the two values only. */
 export type ForgotPatientPasswordResult =
   | { ok: true; otpValidSeconds: number; resendCooldownSeconds: number }
-  | { ok: false; code: "INVALID_INPUT" | "RATE_LIMITED" | "OTP_SEND_FAILED" };
+  | { ok: false; code: "INVALID_INPUT" | "RATE_LIMITED" };
 
 const sameHash = (a: Buffer | null, b: Buffer): boolean => !!a && a.length === b.length && timingSafeEqual(a, b);
 
@@ -74,6 +74,8 @@ export async function forgotPatientPassword(deps: ForgotPatientPasswordDeps, inp
     return { patientId: patient.patientId, message: issued.message };
   });
 
-  if (toSend && !(await deliverOtp(deps, toSend.message, toSend.patientId, input.correlationId))) return { ok: false, code: "OTP_SEND_FAILED" };
+  // A delivery failure is audited and logged inside deliverOtp but NEVER shown: an error that appears only when an account matched would tell the caller
+  // the account exists (report 3.1, 3.7, 3.8). The caller always gets the same answer.
+  if (toSend) await deliverOtp(deps, toSend.message, toSend.patientId, input.correlationId);
   return answer;
 }

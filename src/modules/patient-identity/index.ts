@@ -33,3 +33,11 @@ export type { UpdatePatientContactDeps, UpdatePatientContactInput, UpdatePatient
 export { validateContactUpdate, maskCnic, EDITABLE_PROFILE_FIELDS, PROFILE_ADDRESS_LIMITS } from "./domain/profile-rules";
 export type { ContactUpdate, ContactUpdateValidation, ProfileFieldError } from "./domain/profile-rules";
 export { PATIENT_CONTACT_UPDATED } from "./events";
+
+// C-5 (D-78): the write of a verified phone change (called by M01 inside its own transaction).
+export { changePatientPhone } from "./commands/change-patient-phone";
+export type { ChangePatientPhoneInput, ChangePatientPhoneResult } from "./commands/change-patient-phone";
+
+// Doctor's appointment list: name, date of birth and gender only.
+export { listPatientSummaries } from "./queries/list-patient-summaries";
+export type { PatientSummary } from "./queries/list-patient-summaries";

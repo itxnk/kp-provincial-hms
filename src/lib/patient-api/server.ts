@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import {
   createArgon2Hasher,
-  createSimulatedPatientOtpSender,
+  createPatientOtpSender,
   forgotPatientPassword,
   getCurrentPatient,
   loadPatientAuthPolicy,
@@ -18,6 +18,7 @@ import {
   resendRegistrationOtp,
   resetPatientPassword,
   setPatientPassword,
+  verifyAssistedRecovery,
   verifyForgotPasswordOtp,
   verifyPatientLoginOtp,
   verifyRegistrationOtp,
@@ -47,6 +48,7 @@ function build(): PatientApi {
       getCurrentPatient,
       forgotPatientPassword,
       verifyForgotPasswordOtp,
+      verifyAssistedRecovery,
       resetPatientPassword,
     },
     base: {
@@ -57,8 +59,8 @@ function build(): PatientApi {
       // One limiter per server process (see src/lib/staff-auth.ts): with several instances it must become a shared store (Redis) before production.
       limiter: getRateLimiter(),
     },
-    // DEV ONLY (D-54): refuses to send in production until a real SMS provider is wired in.
-    sender: createSimulatedPatientOtpSender(),
+    // C-7: real SMS when SMS_PROVIDER=http, else the DEV sender (which refuses to send in production).
+    sender: createPatientOtpSender(),
     hasher: createArgon2Hasher(),
     sessionSecret: loadSessionSecret(),
     allowedOrigins: parseAllowedOrigins(process.env.PATIENT_API_ALLOWED_ORIGINS, isProduction()),

@@ -84,3 +84,13 @@ a.pp-row:hover { box-shadow: 0 10px 24px rgba(15, 23, 42, .08); }
 .pp-table td { padding: 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
 .pp-table small { display: block; color: #64748b; }
 @media (max-width: 640px) { .pp-two { grid-template-columns: 1fr; } .pp-row { flex-wrap: wrap; } }
+
+/* C-6: free-time picker on the booking screen */
+.pd-slot-title { display: block; font-weight: 600; margin-bottom: 0.5rem; }
+.pd-slot-day { border: 0; padding: 0; margin: 0 0 0.75rem; }
+.pd-slot-day legend { font-size: 0.9rem; color: var(--pp-muted, #5b6b7b); margin-bottom: 0.35rem; padding: 0; }
+.pd-slots { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pd-slot { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 4.5rem; padding: 0.5rem 0.75rem; border: 1px solid #c5d0db; border-radius: 0.5rem; cursor: pointer; background: #fff; }
+.pd-slot input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.pd-slot-on { background: #0b6b5a; border-color: #0b6b5a; color: #fff; }
+.pd-slot:focus-within { outline: 2px solid #0b6b5a; outline-offset: 2px; }

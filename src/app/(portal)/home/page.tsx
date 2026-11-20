@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { getWorkspaces } from "@/lib/workspaces";
 import { hospitalStatusLabel } from "../shell/workspace";
+import { Icon } from "../_ui/kit";
 
 export const metadata: Metadata = { title: "Home | KP Provincial HMS" };
 
@@ -27,14 +28,18 @@ export default async function HomePage() {
 
   return (
     <>
-      <h1 className="page-title">{greeting}, {user.fullName.split(" ")[0]}</h1>
-      <p className="page-lead">{today}</p>
-
-      <div className="stat-row">
-        <div className="stat"><p className="stat-label">Workspaces</p><p className="stat-value">{count}</p></div>
-        <div className="stat"><p className="stat-label">Roles held</p><p className="stat-value">{roles.size}</p></div>
-        <div className="stat"><p className="stat-label">Session ends</p><p className="stat-value">{endsAt}</p></div>
-      </div>
+      <section className="sx-banner">
+        <div>
+          <span className="sx-chip"><span className="live-dot" aria-hidden="true" />{today}</span>
+          <h1>{greeting}, {user.fullName.split(" ")[0]}</h1>
+          <p>Pick a workspace to get started. Everything you can open depends on the roles you hold.</p>
+        </div>
+        <dl className="sx-banner-facts">
+          <div><dt>Workspaces</dt><dd>{count}</dd></div>
+          <div><dt>Roles held</dt><dd>{roles.size}</dd></div>
+          <div><dt>Session ends</dt><dd>{endsAt}</dd></div>
+        </dl>
+      </section>
 
       <h2 className="section-title" id="ws-title">Your workspaces</h2>
       {count > 0 ? (
@@ -44,6 +49,7 @@ export default async function HomePage() {
               <Link href="/command" className="ws-card">
                 <div className="ws-card-top"><span className="ws-card-icon"><Building /></span><span className="status status-ok">Province-wide</span></div>
                 <div><p className="ws-card-name">Command centre</p><p className="ws-card-meta">{command.roleNames.join(", ")}</p></div>
+                <span className="ws-card-go">Open workspace <Icon name="arrow" size={14} /></span>
               </Link>
             </li>
           )}
@@ -52,6 +58,7 @@ export default async function HomePage() {
               <Link href={`/app/${h.slug}`} className="ws-card">
                 <div className="ws-card-top"><span className="ws-card-icon"><Building /></span><span className={`status status-${tone(h.status)}`}>{hospitalStatusLabel(h.status)}</span></div>
                 <div><p className="ws-card-name">{h.name}</p><p className="ws-card-meta">{h.roleNames.join(", ")}</p></div>
+                <span className="ws-card-go">Open workspace <Icon name="arrow" size={14} /></span>
               </Link>
             </li>
           ))}

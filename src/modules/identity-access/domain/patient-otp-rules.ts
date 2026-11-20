@@ -3,8 +3,8 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import type { PatientProtectionKeys } from "@/modules/patient-identity";
 import type { PatientAuthPolicy } from "./patient-auth-policy";
 
-export type OtpPurpose = "REGISTRATION" | "LOGIN" | "FORGOT_PASSWORD";
-export const OTP_PURPOSES: readonly OtpPurpose[] = ["REGISTRATION", "LOGIN", "FORGOT_PASSWORD"];
+export type OtpPurpose = "REGISTRATION" | "LOGIN" | "FORGOT_PASSWORD" | "PHONE_CHANGE";
+export const OTP_PURPOSES: readonly OtpPurpose[] = ["REGISTRATION", "LOGIN", "FORGOT_PASSWORD", "PHONE_CHANGE"];
 
 /** Exactly six digits (report 3.4). */
 export const isOtpShape = (v: unknown): v is string => typeof v === "string" && /^\d{6}$/.test(v);

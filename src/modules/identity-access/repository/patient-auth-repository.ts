@@ -252,3 +252,10 @@ export async function deleteOtpArtifacts(tx: SqlTx, patientIds: string[]): Promi
   await tx.$executeRawUnsafe(`DELETE FROM "PatientAuthToken" WHERE "patientId" = ANY($1::uuid[])`, patientIds);
   return tx.$executeRawUnsafe(`DELETE FROM "PatientOtpVerification" WHERE "patientId" = ANY($1::uuid[])`, patientIds);
 }
+
+// ---- C-5: phone change (D-78) --------------------------------------------------------------------------------------------------------------
+/** The destination stored on an OTP row (for a PHONE_CHANGE row: the NEW number), still encrypted. */
+export async function readOtpPhoneEncrypted(tx: SqlDb, otpId: string): Promise<Buffer | null> {
+  const rows = await tx.$queryRawUnsafe<Array<{ phoneEncrypted: unknown }>>(`SELECT "phoneEncrypted" FROM "PatientOtpVerification" WHERE "patientOtpVerificationId" = $1::uuid`, otpId);
+  return rows[0] ? buf(rows[0].phoneEncrypted) : null;
+}

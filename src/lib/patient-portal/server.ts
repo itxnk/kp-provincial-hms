@@ -1,15 +1,15 @@
 // Production wiring of the Patient Dashboard API (PD-2 onward, D-62). Server-only: imported by the route files under src/app/api/patient and nowhere else.
 // Built on the first request, not at import, so `next build` does not need the production environment; a failed build is retried on the next request.
 import { randomUUID } from "node:crypto";
-import { getCurrentPatient, listActiveDeploymentsForUser, listDeploymentIdsForUser, listDoctorsByDeploymentIds, listUserNames, loadPatientAuthPolicy, loadPatientRequestLimits, loadSessionSecret } from "@/modules/identity-access";
+import { filterActiveDeploymentIds, getCurrentPatient, listActiveDeploymentsForUser, listDeploymentIdsForUser, listDoctorsByDeploymentIds, listUserNames, loadPatientAuthPolicy, loadPatientRequestLimits, loadSessionSecret } from "@/modules/identity-access";
 import { getPatientProfile, loadPatientProtectionKeys, updatePatientContact } from "@/modules/patient-identity";
-import { bookOwnAppointment, cancelOwnAppointment, getOwnAppointment, listOwnAppointments, type NotifyFn } from "@/modules/opd-scheduling";
+import { bookOwnAppointment, cancelOwnAppointment, getOwnAppointment, listFreeSlots, listOwnAppointments, listSchedulableDeployments, loadSlotPolicy, type NotifyFn } from "@/modules/opd-scheduling";
 import { getOwnRecord, listOwnRecords, loadDevFileUrlSigner } from "@/modules/patient-care";
 import { getOwnPrescription, listOwnPrescriptions } from "@/modules/pharmacy-stores";
 import { getPlaceNames, listBookableDepartmentIds } from "@/modules/hospital-registry";
 import { createInAppNotification, listOwnNotifications, markAllNotificationsRead, markNotificationRead } from "@/modules/integrations-outbox";
 import { getRateLimiter } from "@/lib/staff-auth";
-import { changePatientPassword, createArgon2Hasher } from "@/modules/identity-access";
+import { changePatientPassword, createArgon2Hasher, createPatientNoticeSender, createPatientOtpSender, requestPatientPhoneChange, verifyPatientPhoneChange } from "@/modules/identity-access";
 import { baseHeaders, parseAllowedOrigins } from "@/lib/patient-api/http";
 import { getTxRunner } from "@/shared/db";
 import { getRedisClient } from "@/shared/redis-client";
@@ -19,6 +19,7 @@ import { createProfileHandlers, type ProfileHandlers } from "./profile-handlers"
 import { createNotificationsHandlers, type NotificationsHandlers } from "./notifications-handlers";
 import { createTargetResolver } from "./booking-target";
 import { createAppointmentsHandlers, type AppointmentsHandlers } from "./appointments-handlers";
+import { createDoctorsHandlers, type DoctorsHandlers } from "./doctors-handlers";
 import { createRecordsHandlers, type RecordsHandlers } from "./records-handlers";
 import { createPrescriptionsHandlers, type PrescriptionsHandlers } from "./prescriptions-handlers";
 import { createSummaryHandlers, type SummaryHandlers } from "./summary-handlers";
@@ -29,6 +30,7 @@ interface Portal {
   profile: ProfileHandlers;
   notifications: NotificationsHandlers;
   appointments: AppointmentsHandlers;
+  doctors: DoctorsHandlers;
   records: RecordsHandlers;
   prescriptions: PrescriptionsHandlers;
   summary: SummaryHandlers;
@@ -55,18 +57,29 @@ function build(): Portal {
   // PD-5 (D-72): M06 imports no other module, so the doctor lookup and the notice writer are handed in here.
   const resolveTarget = createTargetResolver({ listActiveDeploymentsForUser, listBookableDepartmentIds });
   const notify: NotifyFn = (tx, ctx, i) => createInAppNotification(tx, ctx, i);
+  // C-6 (D-79): slot length, the hospital's clock offset and "a schedule is required" come from the environment (placeholders, PROPOSED).
+  const slotPolicy = loadSlotPolicy(process.env);
   // PD-6 (D-73): the file-link signer is the DEV adapter (the storage provider is undecided); production refuses to start it.
   const signer = loadDevFileUrlSigner(process.env);
+  // C-5 (D-78) + C-7: real SMS when SMS_PROVIDER=http, else the DEV senders (they refuse to send in production).
+  const otpSender = createPatientOtpSender();
+  const noticeSender = createPatientNoticeSender();
+  const phoneDeps = () => ({ db, keys, policy: loadPatientAuthPolicy(), limits: loadPatientRequestLimits(), limiter: getRateLimiter() });
   return {
     profile: createProfileHandlers({ ...base, db, keys, commands: { getPatientProfile, updatePatientContact },
+      phoneChange: {
+        request: (i) => requestPatientPhoneChange({ ...phoneDeps(), sender: otpSender }, i),
+        verify: (i) => verifyPatientPhoneChange({ ...phoneDeps(), noticeSender, notify: async (tx, ctx, n) => { const r = await createInAppNotification(tx, ctx, n); if (!r.ok) throw new Error("in-app notice refused"); } }, i),
+      },
       changePassword: (i) => changePatientPassword({ db, keys, policy: loadPatientAuthPolicy(), limits: loadPatientRequestLimits(), limiter: getRateLimiter(), hasher: createArgon2Hasher() }, i) }),
     notifications: createNotificationsHandlers({ ...base, db, commands: { listOwnNotifications, markNotificationRead, markAllNotificationsRead } }),
     appointments: createAppointmentsHandlers({ ...base, db, commands: {
         listOwnAppointments, getOwnAppointment, listDeploymentIdsForUser, listDoctorsByDeploymentIds, getPlaceNames,
-        bookOwnAppointment: (i) => bookOwnAppointment({ db, resolveTarget, notify }, i),
+        bookOwnAppointment: (i) => bookOwnAppointment({ db, resolveTarget, notify, slotPolicy }, i),
         cancelOwnAppointment: (i) => cancelOwnAppointment({ db, notify }, i),
       },
     }),
+    doctors: createDoctorsHandlers({ ...base, db, slotPolicy, commands: { listSchedulableDeployments, listFreeSlots, filterActiveDeploymentIds, listBookableDepartmentIds, listDoctorsByDeploymentIds, getPlaceNames, resolveTarget } }),
     records: createRecordsHandlers({ ...base, db, commands: { listOwnRecords, getOwnRecord: (tx, patientId, recordId) => getOwnRecord(tx, { signer }, patientId, recordId), listUserNames, getPlaceNames } }),
     prescriptions: createPrescriptionsHandlers({ ...base, db, commands: { listOwnPrescriptions, getOwnPrescription, listUserNames, getPlaceNames } }),
     // PD-7: composition only; the owners' public queries are handed in here.
@@ -74,7 +87,7 @@ function build(): Portal {
   };
 }
 // A copy built by an older version of this file (dev hot reload) lacks a part: rebuild it.
-const portal = (): Portal => (g.__kpPortal && g.__kpPortal.appointments && g.__kpPortal.records && g.__kpPortal.prescriptions && g.__kpPortal.summary ? g.__kpPortal : (g.__kpPortal = build()));
+const portal = (): Portal => (g.__kpPortal && g.__kpPortal.appointments && g.__kpPortal.doctors && g.__kpPortal.records && g.__kpPortal.prescriptions && g.__kpPortal.summary ? g.__kpPortal : (g.__kpPortal = build()));
 
 /** A configuration fault gives the same generic 500 as any other failure; the log names the setting, never a value. */
 function configurationFailure(e: unknown, methods: string): Response {
@@ -96,6 +109,17 @@ export const profileRoute = (name: keyof ProfileHandlers) => async (req: Request
 
 /** POST /api/patient/profile/password (change my password) and its preflight. */
 export const profilePasswordRoute = (name: "changePassword" | "optionsPassword") => async (req: Request): Promise<Response> => {
+  let handlers: Portal;
+  try {
+    handlers = portal();
+  } catch (e) {
+    return configurationFailure(e, "POST");
+  }
+  return handlers.profile[name](req);
+};
+
+/** C-5 (D-78): POST /api/patient/profile/phone/request, POST /api/patient/profile/phone/verify and their preflight. */
+export const profilePhoneRoute = (name: "phoneRequest" | "phoneVerify" | "optionsPhone") => async (req: Request): Promise<Response> => {
   let handlers: Portal;
   try {
     handlers = portal();
@@ -159,6 +183,35 @@ export const appointmentRoute = (name: "get" | "cancel" = "get") => async (req: 
     id = "";
   }
   return handlers.appointments[name](req, id);
+};
+
+/** C-6: GET /doctors and its preflight. */
+export const doctorsRoute = (name: "list" | "options") => async (req: Request): Promise<Response> => {
+  let handlers: Portal;
+  try {
+    handlers = portal();
+  } catch (e) {
+    return configurationFailure(e, "GET");
+  }
+  return handlers.doctors[name](req);
+};
+
+/** C-6: GET /doctors/:id/slots. The id is the path segment as received; the handler decides whether it names a bookable doctor. */
+export const doctorSlotsRoute = (name: "slots" | "options" = "slots") => async (req: Request, ctx?: { params: Promise<{ id: string }> }): Promise<Response> => {
+  let handlers: Portal;
+  try {
+    handlers = portal();
+  } catch (e) {
+    return configurationFailure(e, "GET");
+  }
+  if (name === "options") return handlers.doctors.options(req);
+  let id = "";
+  try {
+    id = ctx ? (await ctx.params).id : "";
+  } catch {
+    id = "";
+  }
+  return handlers.doctors.slots(req, id);
 };
 
 /** PD-6: GET /records and GET /prescriptions (lists) and the preflight of each. */

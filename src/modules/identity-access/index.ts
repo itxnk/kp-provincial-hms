@@ -126,8 +126,8 @@ export { removeAbandonedRegistrations, runAbandonedRegistrationCleanup, MIN_PEND
 export type { CleanupRunResult, RemoveAbandonedRegistrationsDeps, RemoveAbandonedRegistrationsInput, RemoveAbandonedRegistrationsResult } from "./commands/remove-abandoned-registrations";
 
 // PD-4 (D-71): doctor identity for patient-facing views (name only) and the doctor_id -> deployment ids mapping.
-export { listActiveDeploymentsForUser, listDeploymentIdsForUser, listDoctorsByDeploymentIds, listUserNames } from "./queries/doctor-deployment-lookup";
-export type { ActiveDeployment, DeploymentDoctor, UserName } from "./queries/doctor-deployment-lookup";
+export { filterActiveDeploymentIds, listActiveDeploymentsForUser, listDeploymentIdsForUser, listDoctorsByDeploymentIds, listUserNames, listClinicDeployments } from "./queries/doctor-deployment-lookup";
+export type { ActiveDeployment, ClinicDeployment, DeploymentDoctor, UserName } from "./queries/doctor-deployment-lookup";
 
 // Signed-in "change my password" (patient and staff).
 export { changePatientPassword } from "./commands/change-patient-password";
@@ -138,3 +138,29 @@ export type { ChangeStaffPasswordDeps, ChangeStaffPasswordInput, ChangeStaffPass
 // Claiming a portal account for a hospital-created patient (PA-9).
 export { claimPatientAccount } from "./commands/claim-patient-account";
 export type { ClaimPatientAccountDeps, ClaimPatientAccountInput, ClaimPatientAccountResult } from "./commands/claim-patient-account";
+export { issueAssistedRecovery, ASSISTED_RECOVERY_PERMISSION } from "./commands/issue-assisted-recovery";
+export type { IssueAssistedRecoveryDeps, IssueAssistedRecoveryInput, IssueAssistedRecoveryResult } from "./commands/issue-assisted-recovery";
+export { verifyAssistedRecovery } from "./commands/verify-assisted-recovery";
+export type { VerifyAssistedRecoveryDeps, VerifyAssistedRecoveryInput, VerifyAssistedRecoveryResult } from "./commands/verify-assisted-recovery";
+export { ASSISTED_RECOVERY_REASONS, isAssistedRecoveryReason, isRecoveryCodeShape, generateRecoveryCode, hashRecoveryCode, evaluateRecoveryAttempt } from "./domain/assisted-recovery-rules";
+export type { AssistedRecoveryReason } from "./domain/assisted-recovery-rules";
+export { PATIENT_RECOVERY_ISSUED } from "./events";
+
+// Staff portal screens: directory, catalogue viewer, deployments.
+export { listStaffAccounts, STAFF_ACCOUNT_STATUSES } from "./queries/list-staff-accounts";
+export type { StaffAccountView } from "./queries/list-staff-accounts";
+export { listRoleCatalogue } from "./queries/list-role-catalogue";
+export type { RoleCatalogueEntry } from "./queries/list-role-catalogue";
+export { listStaffDeployments, listHospitalStaff, deployStaff, changeDeploymentStatus, DEPLOYMENT_STATUSES } from "./commands/staff-deployments";
+export type { DeploymentView } from "./commands/staff-deployments";
+
+// C-5 (D-78, closes G-10): change the mobile number with a code sent to the NEW number.
+export { requestPatientPhoneChange } from "./commands/request-patient-phone-change";
+export type { RequestPatientPhoneChangeDeps, RequestPatientPhoneChangeInput, RequestPatientPhoneChangeResult } from "./commands/request-patient-phone-change";
+export { verifyPatientPhoneChange } from "./commands/verify-patient-phone-change";
+export type { VerifyPatientPhoneChangeDeps, VerifyPatientPhoneChangeInput, VerifyPatientPhoneChangeResult, PhoneChangeNotifyFn } from "./commands/verify-patient-phone-change";
+export type { PatientNoticeSender, PhoneChangedNotice } from "./domain/patient-notice-sender";
+export { createSimulatedPatientNoticeSender } from "./infra/simulated-patient-notice-sender";
+
+// C-7: real SMS / email delivery, chosen by environment (simulated senders stay the default).
+export { createPatientOtpSender, createPatientNoticeSender, createResetCodeSender } from "./infra/delivery";

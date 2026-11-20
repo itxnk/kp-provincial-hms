@@ -92,7 +92,8 @@ export function devOtpNote(line: string): void {
 
 /**
  * Sends the code AFTER commit. Returns false when the sender failed: the failure is audited AND written to the server log (error name and message only,
- * never the code), so a missing OTP is never silent. The caller turns false into OTP_SEND_FAILED so the screen says the code was not sent.
+ * never the code), so a missing OTP is never silent for the operator. Commands that answer about an EXISTING account (login OTP, forgot password, claim, resend)
+ * ignore the result and give the caller the same answer either way, so a delivery failure cannot reveal that an account exists.
  */
 export async function deliverOtp(deps: { db: TxRunner; sender: PatientOtpSender }, message: PatientOtpMessage, patientId: string, correlationId: string): Promise<boolean> {
   try {

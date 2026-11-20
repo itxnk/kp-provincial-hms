@@ -168,3 +168,47 @@ export async function markAppointmentCancelled(tx: SqlDb, patientId: string, opd
   );
   return rows[0] ? toRow(rows[0]) : null;
 }
+
+// ---------------------------------------------------------------- Staff side: a doctor's own list
+export interface DoctorAppointmentRow {
+  opdAppointmentId: string;
+  patientId: string;
+  hospitalDepartmentId: string;
+  staffDeploymentId: string;
+  scheduledStartAt: string;
+  status: string;
+  reason: string | null;
+}
+/** Appointments of the given deployments of ONE hospital in [from, before), in time order. The hospital is part of the WHERE, so another hospital's rows can never come back. */
+export async function listAppointmentsForDeployments(tx: SqlDb, hospitalId: string, staffDeploymentIds: readonly string[], from: Date, before: Date, limit: number): Promise<DoctorAppointmentRow[]> {
+  if (staffDeploymentIds.length === 0) return [];
+  const rows = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
+    `SELECT "opdAppointmentId","patientId","hospitalDepartmentId","staffDeploymentId","scheduledStartAt","status","reason" FROM "OPDAppointment"
+      WHERE "hospitalId" = $1::uuid AND "staffDeploymentId" = ANY($2::uuid[]) AND "scheduledStartAt" >= $3::timestamptz AND "scheduledStartAt" < $4::timestamptz
+      ORDER BY "scheduledStartAt", "opdAppointmentId" LIMIT $5::int`,
+    hospitalId, [...staffDeploymentIds], from.toISOString(), before.toISOString(), limit,
+  );
+  return rows.map((r) => ({
+    opdAppointmentId: r.opdAppointmentId as string, patientId: r.patientId as string, hospitalDepartmentId: r.hospitalDepartmentId as string,
+    staffDeploymentId: r.staffDeploymentId as string, scheduledStartAt: iso(r.scheduledStartAt), status: r.status as string, reason: (r.reason as string | null) ?? null,
+  }));
+}
+
+// ---------------------------------------------------------------- Clinic-times change: who is still expected
+export interface UpcomingAppointment {
+  opdAppointmentId: string;
+  patientId: string;
+  scheduledStartAt: string;
+  status: string;
+}
+/** Appointments of ONE doctor at ONE hospital that are still to come (BOOKED or CONFIRMED, start after `now` and at or after `from`). Hospital and doctor are both in the WHERE. */
+export async function listUpcomingForDeployment(tx: SqlDb, hospitalId: string, staffDeploymentId: string, now: Date, from: Date): Promise<UpcomingAppointment[]> {
+  const rows = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
+    `SELECT "opdAppointmentId","patientId","scheduledStartAt","status" FROM "OPDAppointment"
+      WHERE "hospitalId" = $1::uuid AND "staffDeploymentId" = $2::uuid AND "status" IN ('BOOKED','CONFIRMED')
+        AND "scheduledStartAt" > $3::timestamptz AND "scheduledStartAt" >= $4::timestamptz
+      ORDER BY "scheduledStartAt", "opdAppointmentId" LIMIT 5000`,
+    hospitalId, staffDeploymentId, now.toISOString(), from.toISOString(),
+  );
+  return rows.map((r) => ({ opdAppointmentId: r.opdAppointmentId as string, patientId: r.patientId as string, scheduledStartAt: iso(r.scheduledStartAt), status: r.status as string }));
+}

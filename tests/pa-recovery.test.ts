@@ -488,17 +488,17 @@ describe('forgotPatientPassword: who gets a code (report 3.8 steps 1-4)', () => 
       'DENIED:RATE_LIMITED',
     );
   });
-  it('a failing SMS provider is reported as OTP_SEND_FAILED (C-0, open question for the owner) and is audited as a delivery failure', async () => {
+  it('a failing SMS provider gets the SAME answer as an unmatched request (no account hint), and is audited as a delivery failure', async () => {
     const p = await active();
     const broken: PatientOtpSender = {
       send: async () => {
         throw new Error('provider down');
       },
     };
-    expect(await forgot(p.cnic, p.phone, {}, undefined, broken)).toEqual({
-      ok: false,
-      code: 'OTP_SEND_FAILED',
-    });
+    const failed = await forgot(p.cnic, p.phone, {}, undefined, broken);
+    const unmatched = await forgot(p.cnic, '+923009999999', {});
+    expect(failed.ok).toBe(true);
+    expect(failed).toEqual(unmatched);
     expect(await auditReasons('patient.otp.delivery', p.patientId)).toEqual([
       'FAILURE:DELIVERY_FAILED',
     ]);

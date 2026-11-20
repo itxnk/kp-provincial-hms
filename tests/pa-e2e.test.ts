@@ -29,6 +29,7 @@ import {
   resendRegistrationOtp,
   resetPatientPassword,
   setPatientPassword,
+  verifyAssistedRecovery,
   verifyForgotPasswordOtp,
   verifyPatientLoginOtp,
   verifyRegistrationOtp,
@@ -107,6 +108,7 @@ const commands: PatientApiCommands = {
   getCurrentPatient,
   forgotPatientPassword,
   verifyForgotPasswordOtp,
+  verifyAssistedRecovery,
   resetPatientPassword,
   claimPatientAccount,
 };

@@ -19,6 +19,8 @@ export interface PatientAuthPolicy {
   sessionMaxSeconds: number;
   // Pending registration cleanup (report 3.6): REPORT 24 hours, "subject to the approved retention policy".
   pendingRetentionSeconds: number;
+  /** C-4 (D-77): how long a staff-issued recovery code works. Dev placeholder; env PATIENT_ASSISTED_RECOVERY_SECONDS. */
+  assistedRecoveryValidSeconds: number;
   // Password (OPEN: the report names only Argon2id).
   passwordMinLength: number;
 }
@@ -38,6 +40,7 @@ export const DEV_PATIENT_AUTH_POLICY: PatientAuthPolicy = {
   refreshTokenValidSeconds: 7 * 86400,
   sessionMaxSeconds: 30 * 86400,
   pendingRetentionSeconds: 24 * 3600,
+  assistedRecoveryValidSeconds: 1800,
   passwordMinLength: 12,
 };
 
@@ -57,6 +60,7 @@ const REPORT_VALUES = [
   ["PATIENT_LOGIN_MAX_FAILED_ATTEMPTS", "maxFailedAttempts"],
   ["PATIENT_LOGIN_LOCKOUT_SECONDS", "lockoutSeconds"],
   ["PATIENT_PENDING_RETENTION_SECONDS", "pendingRetentionSeconds"],
+  ["PATIENT_ASSISTED_RECOVERY_SECONDS", "assistedRecoveryValidSeconds"],
 ] as const;
 
 const positiveInt = (name: string, v: string): number => {

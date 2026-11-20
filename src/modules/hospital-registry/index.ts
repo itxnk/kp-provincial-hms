@@ -16,3 +16,7 @@ export { listHospitalsByIds } from "./queries/list-hospitals-by-ids";
 export { getPlaceNames } from "./queries/get-place-names";
 export { listBookableDepartmentIds } from "./queries/list-bookable-departments";
 export type { PlaceNames } from "./queries/get-place-names";
+export { listHospitals, listDistricts } from "./queries/list-hospitals";
+export type { HospitalListItem, DistrictOption } from "./queries/list-hospitals";
+export { HOSPITAL_TIERS } from "./domain/hospital-rules";
+export { canMove, permissionForMove } from "./domain/status";

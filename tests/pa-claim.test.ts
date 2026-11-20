@@ -175,10 +175,13 @@ describe("claimPatientAccount", () => {
     expect(await claim(cnicNo(), "02/03/1985")).toEqual({ ok: false, code: "INVALID_INPUT" });
   });
 
-  it("a failed delivery is reported, not hidden", async () => {
+  it("a failed delivery gets the same answer as an unmatched claim (no hint that the record exists)", async () => {
     const h = await hospitalPatient();
     failSend = true;
-    expect(await claim(h.cnic, "1985-03-02")).toEqual({ ok: false, code: "OTP_SEND_FAILED" });
+    const failed = await claim(h.cnic, "1985-03-02");
+    const unmatched = await claim(cnicNo(), "1985-03-02");
+    expect(failed.ok).toBe(true);
+    expect(failed).toEqual(unmatched);
   });
 
   it("registering with a hospital CNIC says to claim instead, and lookup says the same", async () => {

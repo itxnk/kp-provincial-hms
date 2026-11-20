@@ -347,6 +347,7 @@ Permission codes below use the shared data-dictionary convention: `resource.acti
 | patient.identity.correct.request | Submit/review identity/demographic correction request. | PATIENT; REGISTRATION_OFFICER; MEDICAL_RECORDS_OFFICER |
 | patient.identity.merge.review | Review duplicate candidate and merge evidence. | MEDICAL_RECORDS_OFFICER |
 | patient.identity.merge.approve | Approve/execute patient merge under approved process. | Authorized records approver; exact maker/checker policy TBD |
+| patient.portal.recover | Verify a patient in person and issue a one-time code so the patient can reset the portal password when the phone on file is unavailable (hospital-assisted recovery). PROPOSED by D-77, not in the approved matrix. | REGISTRATION_OFFICER |
 | patient.record.read_own | Read own permitted released patient records. | PATIENT_PORTAL_USER |
 | patient.record.read_assigned | Read assigned/current clinical record. | CONSULTANT_SPECIALIST; MEDICAL_OFFICER_TMO; NURSE_WARD_ER_OT as task-limited |
 | patient.history.read_care_context | Read relevant prior clinical history across hospitals for a legitimate care purpose. | Authorized CONSULTANT_SPECIALIST / care team; other clinical roles only if policy permits |

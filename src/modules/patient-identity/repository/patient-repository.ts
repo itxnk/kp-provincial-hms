@@ -246,3 +246,15 @@ export async function startPortalClaimRow(tx: SqlTx, patientId: string, at: Date
   const n = await tx.$executeRawUnsafe(`UPDATE "Patient" SET "portalStatus" = 'PENDING', "updatedAt" = $2::timestamptz WHERE "patientId" = $1::uuid AND "portalStatus" IS NULL`, patientId, at.toISOString());
   return n > 0;
 }
+
+export interface PatientSummaryRow { patientId: string; fullName: string; dateOfBirth: string | null; genderCode: string | null }
+/** Name, date of birth and gender of a set of patients. NO identity number, phone or address: for a care-team list that must not carry more than it needs. */
+export async function findPatientSummaryRows(tx: SqlDb, patientIds: readonly string[]): Promise<PatientSummaryRow[]> {
+  const ids = [...new Set(patientIds)].filter((v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
+  if (ids.length === 0) return [];
+  const rows = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
+    `SELECT "patientId", "fullName", to_char("dateOfBirth", 'YYYY-MM-DD') AS "dateOfBirth", "genderCode" FROM "Patient" WHERE "patientId" = ANY($1::uuid[])`,
+    ids,
+  );
+  return rows.map((r) => ({ patientId: r.patientId as string, fullName: r.fullName as string, dateOfBirth: (r.dateOfBirth as string | null) ?? null, genderCode: (r.genderCode as string | null) ?? null }));
+}

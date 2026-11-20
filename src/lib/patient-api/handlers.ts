@@ -18,6 +18,7 @@ import type {
   resendRegistrationOtp,
   resetPatientPassword,
   setPatientPassword,
+  verifyAssistedRecovery,
   verifyForgotPasswordOtp,
   verifyPatientLoginOtp,
   verifyRegistrationOtp,
@@ -55,6 +56,7 @@ export interface PatientApiCommands {
   getCurrentPatient: typeof getCurrentPatient;
   forgotPatientPassword: typeof forgotPatientPassword;
   verifyForgotPasswordOtp: typeof verifyForgotPasswordOtp;
+  verifyAssistedRecovery: typeof verifyAssistedRecovery;
   resetPatientPassword: typeof resetPatientPassword;
 }
 
@@ -416,6 +418,20 @@ export function createPatientApi(deps: PatientApiDeps) {
     }),
     forgotVerify: route('auth/forgot-password/verify', 'POST', async (c) => {
       const r = await cmd.verifyForgotPasswordOtp(deps.base, {
+        cnic: c.body.cnic,
+        code: c.body.code,
+        clientKey: c.clientKey,
+        correlationId: c.correlationId,
+      });
+      return r.ok
+        ? ok(c, 'POST', {
+            resetToken: r.resetToken,
+            expiresAt: r.expiresAt.toISOString(),
+          })
+        : failed(c, 'POST', r);
+    }),
+    assistedVerify: route('auth/assisted-recovery/verify', 'POST', async (c) => {
+      const r = await cmd.verifyAssistedRecovery(deps.base, {
         cnic: c.body.cnic,
         code: c.body.code,
         clientKey: c.clientKey,
