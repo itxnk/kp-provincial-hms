@@ -8,23 +8,17 @@ on:
 
 permissions:
   contents: read
-  packages: write   # required to push to GHCR
+  packages: write
 
-# Cancel any in-progress run for the same branch/PR to save minutes
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# ─────────────────────────────────────────────────────────────
-# Job 1 — Continuous Integration
-# Runs on every push and pull-request
-# ─────────────────────────────────────────────────────────────
 jobs:
   ci:
     name: Lint, Typecheck & Test
     runs-on: ubuntu-latest
 
-    # Spin up Postgres and Redis as sidecar containers
     services:
       postgres:
         image: postgres:16
@@ -51,7 +45,6 @@ jobs:
           --health-retries 10
 
     env:
-      # Throwaway CI values — safe to be public
       DATABASE_URL: postgresql://kp:kp_ci_password@localhost:5432/kp_hms_test?schema=public
       TEST_DATABASE_URL: postgresql://kp:kp_ci_password@localhost:5432/kp_hms_test?schema=public
       REDIS_URL: redis://localhost:6379
@@ -86,10 +79,6 @@ jobs:
       - name: Run tests
         run: npm test
 
-  # ─────────────────────────────────────────────────────────────
-  # Job 2 — Docker Build & Push to GHCR
-  # Runs only on push to develop or main (after CI passes)
-  # ─────────────────────────────────────────────────────────────
   docker:
     name: Build & Push Docker Image
     runs-on: ubuntu-latest
@@ -110,15 +99,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata (tags & labels)
+      - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            # Tag with the short commit SHA for traceability
             type=sha,prefix=sha-,format=short
-            # Tag develop branch as 'develop', main as 'latest'
             type=ref,event=branch
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
@@ -129,7 +116,6 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Cache layers in GHCR for faster subsequent builds
           cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache
           cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache,mode=max
           build-args: |
