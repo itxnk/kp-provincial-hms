@@ -26,7 +26,7 @@ export function SetupForm() {
       {state.error && <p className="form-error" role="alert">{state.error}</p>}
       <div className="field">
         <label htmlFor="code">6-digit code</label>
-        <input id="code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus required placeholder="123456" />
+        <input id="code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required placeholder="123456" />
       </div>
       <button type="submit" className="btn" disabled={pending}>{pending ? "Checking…" : "Turn on verification"}</button>
     </form>

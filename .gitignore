@@ -11,4 +11,4 @@ coverage/
 .DS_Store
 Thumbs.db
 .dev-files
-docker-compose.yml
+docker-compose.local.yml
