@@ -5,6 +5,8 @@ import { logoutAction } from "../logout/actions";
 import { ShellFrame } from "./shell/shell-frame";
 import "./shell/shell.css";
 
+export const dynamic = "force-dynamic";
+
 // Everything under this group needs a signed-in user. Pages call requireUser() too: this layout does not re-run on
 // client-side navigation (D-31).
 export default async function PortalLayout({ children }: { children: ReactNode }) {
