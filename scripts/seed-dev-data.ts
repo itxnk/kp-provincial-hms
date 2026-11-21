@@ -9,8 +9,8 @@ import { encryptStaffIdentity, staffIdentityLookupHash } from "@/modules/identit
 import { encryptPatientField, loadPatientProtectionKeys, protectPatientCnic, protectPatientPhone } from "@/modules/patient-identity";
 import { DEV_HOSPITALS, seedDevHospitals } from "./seed-dev-hospitals";
 
-const STAFF_PASSWORD = "demo-password-123";
-const PATIENT_PASSWORD = "Patient-pass-123456"; // 19 characters: passes the 12-character minimum
+const STAFF_PASSWORD = "demo-password-123"; // NOSONAR: synthetic development-only demo password, never used outside local seeding
+const PATIENT_PASSWORD = "Patient-pass-123456"; // NOSONAR: synthetic development-only demo password, never used outside local seeding // 19 characters: passes the 12-character minimum
 
 type Scope = "PROVINCE" | string; // a hospital code (LRH, KTH, MMC) or PROVINCE
 const STAFF: Array<{ email: string; name: string; cnic: string; roles: Array<[role: string, scope: Scope]> }> = [

@@ -13,6 +13,7 @@ import { createTargetResolver } from "../src/lib/patient-portal/booking-target";
 import { createDoctorsHandlers } from "../src/lib/patient-portal/doctors-handlers";
 import { createMemoryPortalStore } from "../src/lib/patient-portal/limiter";
 import type { SqlDb, TxRunner } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-12-01T10:00:00.000Z"); // Tuesday, 15:00 local
 const POLICY: SlotPolicy = { slotMinutes: 15, utcOffsetMinutes: 300, requireSchedule: false };
@@ -318,7 +319,7 @@ describe("GET /api/patient/doctors/:id/slots", () => {
     const starts: string[] = j.data.slots.map((s: { startsAt: string }) => s.startsAt);
     expect(starts).not.toContain("2026-12-07T04:00:00Z"); // booked above
     expect(starts).not.toContain("2026-12-08T04:00:00Z"); // won in the race above
-    expect(starts).toEqual([...starts].sort());
+    expect(starts).toEqual([...starts].sort(compareAsText));
     const d = await (await handlers.slots(get(`/doctors/${docA}/slots`), docA)).json();
     expect(d.data).toMatchObject({ from: "2026-12-01", to: "2026-12-07" });
   });

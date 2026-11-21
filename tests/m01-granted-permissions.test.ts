@@ -7,6 +7,7 @@ import type { PermissionGrantRow } from "../src/modules/identity-access";
 import type { ScopeRef } from "../src/shared/authorization";
 import type { RequestContext } from "../src/shared/request-context";
 import type { SqlDb } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-11-14T10:00:00Z");
 const A = "hospital.registry.update";
@@ -65,9 +66,9 @@ const deploy = async (userId: string, hospitalId: string, over: { status?: strin
     [id(), hospitalId, userId, over.status ?? "ACTIVE", over.from ?? "2026-01-01", over.to === undefined ? null : over.to],
   );
 };
-const sorted = (...codes: string[]) => [...codes].sort();
+const sorted = (...codes: string[]) => [...codes].sort(compareAsText);
 const granted = async (userId: string, scope: ScopeRef, extra: { requiresDeployment?: (c: string) => boolean } = {}) =>
-  [...(await getGrantedPermissions({ db: sql, now: () => NOW, ...extra }, userId, scope))].sort();
+  [...(await getGrantedPermissions({ db: sql, now: () => NOW, ...extra }, userId, scope))].sort(compareAsText);
 
 beforeAll(async () => {
   db = await resetAndMigrate();

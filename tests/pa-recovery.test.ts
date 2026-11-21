@@ -38,6 +38,7 @@ import {
 } from '../src/modules/patient-identity';
 import { createMemoryRateLimiter } from '../src/shared/rate-limit';
 import type { SqlDb, TxRunner } from '../src/shared/sql';
+import { compareAsText } from "@/shared/compare";
 
 const KEYS = DEV_PATIENT_PROTECTION_KEYS;
 const POLICY = { ...DEV_PATIENT_AUTH_POLICY };
@@ -730,7 +731,7 @@ describe('resetPatientPassword (report 3.8 steps 7-10)', () => {
       true,
       true,
     ]);
-    expect(sessions.map((s) => s.revokeReason).sort()).toEqual([
+    expect(sessions.map((s) => s.revokeReason).sort(compareAsText)).toEqual([
       'LOGOUT',
       'PASSWORD_RESET',
       'PASSWORD_RESET',

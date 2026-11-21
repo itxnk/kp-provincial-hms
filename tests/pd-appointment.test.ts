@@ -7,6 +7,7 @@ import { getOwnAppointment, listOwnAppointments, type OwnAppointmentsQuery } fro
 import { listDeploymentIdsForUser, listDoctorsByDeploymentIds } from "../src/modules/identity-access";
 import { getPlaceNames } from "../src/modules/hospital-registry";
 import type { SqlDb } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 let admin: Client;
 const sql: SqlDb = {
@@ -105,7 +106,7 @@ describe("listOwnAppointments", () => {
     const text = JSON.stringify(r);
     expect(text).not.toContain(p1);
     expect(text).not.toMatch(/idempotency|patientId/i);
-    expect(Object.keys(r.items[0]!).sort()).toEqual(["appointmentId", "cancelReason", "cancelledAt", "createdAt", "hospitalDepartmentId", "hospitalId", "reason", "scheduledAt", "scheduledEndAt", "staffDeploymentId", "status"]);
+    expect(Object.keys(r.items[0]!).sort(compareAsText)).toEqual(["appointmentId", "cancelReason", "cancelledAt", "createdAt", "hospitalDepartmentId", "hospitalId", "reason", "scheduledAt", "scheduledEndAt", "staffDeploymentId", "status"]);
   });
   it("API status names are lower case", async () => {
     const r = await listOwnAppointments(sql, p1, Q());
@@ -185,8 +186,8 @@ describe("getOwnAppointment", () => {
 describe("the name lookups the portal composes with", () => {
   it("doctor: user id and full name only, for the given deployments", async () => {
     const d = await listDoctorsByDeploymentIds(sql, [dep1A, dep2A, dep1A]);
-    expect(d.map((x) => x.fullName).sort()).toEqual(["Dr Synthetic One", "Dr Synthetic Two"]);
-    expect(Object.keys(d[0]!).sort()).toEqual(["fullName", "staffDeploymentId", "userId"]);
+    expect(d.map((x) => x.fullName).sort(compareAsText)).toEqual(["Dr Synthetic One", "Dr Synthetic Two"]);
+    expect(Object.keys(d[0]!).sort(compareAsText)).toEqual(["fullName", "staffDeploymentId", "userId"]);
     expect(JSON.stringify(d)).not.toContain("example.invalid"); // no e-mail
     expect(await listDoctorsByDeploymentIds(sql, [])).toEqual([]);
     expect(await listDoctorsByDeploymentIds(sql, ["x", id()])).toEqual([]);

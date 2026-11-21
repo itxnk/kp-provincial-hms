@@ -33,9 +33,19 @@ const assign = (over: Record<string, unknown>) => {
 
 describe("M01 migrations from empty", () => {
   it("applies and accepts valid scoped assignments", async () => {
-    await assign({});
-    await assign({ scopeType: "DISTRICT", districtId: s.districtA, hospitalId: null });
-    await assign({ scopeType: "PROVINCE", hospitalId: null });
+    expect((await assign({})).rowCount).toBe(1);
+    expect((await assign({ scopeType: "DISTRICT", districtId: s.districtA, hospitalId: null })).rowCount).toBe(1);
+    expect((await assign({ scopeType: "PROVINCE", hospitalId: null })).rowCount).toBe(1);
+    // What the database holds: one assignment of each scope, with the scope's own reference and no other.
+    const r = await db.query(
+      `SELECT "scopeType","districtId","hospitalId" FROM "UserRoleAssignment" WHERE "userId" = $1 ORDER BY "scopeType"`,
+      [s.adminId],
+    );
+    expect(r.rows).toEqual([
+      { scopeType: "DISTRICT", districtId: s.districtA, hospitalId: null },
+      { scopeType: "HOSPITAL", districtId: null, hospitalId: s.hospitalA },
+      { scopeType: "PROVINCE", districtId: null, hospitalId: null },
+    ]);
   });
 
   it("rejects PROVINCE scope that carries a hospital", async () => {

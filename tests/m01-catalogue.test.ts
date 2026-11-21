@@ -7,6 +7,7 @@ import type { SqlTx } from "../src/shared/audit-outbox";
 import { PERMISSIONS, ROLES, ROLE_GRANTS } from "../src/modules/identity-access/seed/catalogue.data";
 import { deterministicUuid, seedAccessCatalogue } from "../src/modules/identity-access";
 import { M01_PERMISSIONS } from "../src/modules/identity-access/permissions";
+import { compareAsText } from "@/shared/compare";
 
 const doc = readFileSync(join(process.cwd(), "docs", "source", "roles-permissions.md"), "utf8").split("\n");
 const between = (startRe: RegExp, endRe: RegExp) => {
@@ -32,11 +33,11 @@ const n = async (sql: string) => Number((await db.query(sql)).rows[0].n);
 describe("catalogue data matches docs/source/roles-permissions.md (drift guard)", () => {
   it("has exactly the Appendix A role codes", () => {
     const docRoles = firstCells(between(/^# Appendix A/, /^\*\*PORTAL PRINCIPALS/), /^[A-Z][A-Z_]+$/);
-    expect(ROLES.map((r) => r.roleCode).sort()).toEqual([...docRoles].sort());
+    expect(ROLES.map((r) => r.roleCode).sort(compareAsText)).toEqual([...docRoles].sort(compareAsText));
   });
   it("has exactly the section 9 permission codes", () => {
     const docPerms = firstCells(between(/^# 9\. Canonical Permission Code Catalogue/, /^# 10\. /), /^[a-z][a-z0-9_.]*$/);
-    expect(PERMISSIONS.map((p) => p.permissionCode).sort()).toEqual([...docPerms].sort());
+    expect(PERMISSIONS.map((p) => p.permissionCode).sort(compareAsText)).toEqual([...docPerms].sort(compareAsText));
   });
   it("splits codes into resource and action at the last dot and fits the column sizes", () => {
     for (const p of PERMISSIONS) {
@@ -69,7 +70,7 @@ describe("privacy invariants from the matrix", () => {
   const grantsOf = (role: string) => ROLE_GRANTS.filter((g) => g.roleCode === role).map((g) => g.permissionCode);
   it("read-only roles hold only read permissions", () => {
     const readOnly = ROLES.filter((r) => r.isReadOnly).map((r) => r.roleCode);
-    expect(readOnly.sort()).toEqual(["DEPUTY_COMMISSIONER", "HOSPITAL_MONITOR", "PROVINCIAL_MONITOR"]);
+    expect(readOnly.sort(compareAsText)).toEqual(["DEPUTY_COMMISSIONER", "HOSPITAL_MONITOR", "PROVINCIAL_MONITOR"]);
     for (const r of readOnly)
       for (const code of grantsOf(r)) expect(PERMISSIONS.find((p) => p.permissionCode === code)!.actionCode, `${r} ${code}`).toMatch(/^read/);
   });
@@ -100,7 +101,7 @@ describe("seedAccessCatalogue", () => {
     expect(row.roleId).toBe(deterministicUuid("role:HOSPITAL_ADMIN"));
     expect(deterministicUuid("x")).toBe(deterministicUuid("x"));
     expect(deterministicUuid("x")).not.toBe(deterministicUuid("y"));
-    expect(deterministicUuid("x")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(deterministicUuid("x")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
   it("attaches grants to a role row that already exists under a different id", async () => {

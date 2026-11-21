@@ -140,16 +140,16 @@ describe("authorizer: permission and scope against the database", () => {
   it("province role may act anywhere, including all three hospitals", async () => {
     const u = await newUser();
     await assign(u, "PROVINCE_ROLE", { type: "PROVINCE" });
-    await authz.require(ctxFor(u), PERM, { type: "PROVINCE" });
-    for (const code of ["LRH", "KTH", "MMC"] as const) await authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H[code] });
+    await expect(authz.require(ctxFor(u), PERM, { type: "PROVINCE" })).resolves.toBeUndefined();
+    for (const code of ["LRH", "KTH", "MMC"] as const) await expect(authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H[code] })).resolves.toBeUndefined();
   });
 
   it("district role (Peshawar) covers LRH and KTH, not MMC (Mardan), not province", async () => {
     const u = await newUser();
     await assign(u, "DISTRICT_ROLE", { type: "DISTRICT", districtId: PESHAWAR });
-    await authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.LRH });
-    await authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.KTH });
-    await authz.require(ctxFor(u), PERM, { type: "DISTRICT", districtId: PESHAWAR });
+    await expect(authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.LRH })).resolves.toBeUndefined();
+    await expect(authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.KTH })).resolves.toBeUndefined();
+    await expect(authz.require(ctxFor(u), PERM, { type: "DISTRICT", districtId: PESHAWAR })).resolves.toBeUndefined();
     await expect(authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.MMC })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(authz.require(ctxFor(u), PERM, { type: "DISTRICT", districtId: MARDAN })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(authz.require(ctxFor(u), PERM, { type: "PROVINCE" })).rejects.toBeInstanceOf(ForbiddenError);
@@ -158,7 +158,7 @@ describe("authorizer: permission and scope against the database", () => {
   it("hospital role at LRH cannot act on KTH or MMC (tenant-negative)", async () => {
     const u = await newUser();
     await assign(u, "HOSPITAL_ROLE", { type: "HOSPITAL", hospitalId: H.LRH });
-    await authz.require(ctxFor(u, H.LRH), PERM, { type: "HOSPITAL", hospitalId: H.LRH });
+    await expect(authz.require(ctxFor(u, H.LRH), PERM, { type: "HOSPITAL", hospitalId: H.LRH })).resolves.toBeUndefined();
     for (const other of ["KTH", "MMC"] as const) {
       await expect(authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H[other] })).rejects.toBeInstanceOf(ForbiddenError);
     }
@@ -169,7 +169,7 @@ describe("authorizer: permission and scope against the database", () => {
     const u = await newUser();
     await assign(u, "OTHER_ROLE", { type: "PROVINCE" });
     await expect(authz.require(ctxFor(u), PERM, { type: "PROVINCE" })).rejects.toBeInstanceOf(ForbiddenError);
-    await authz.require(ctxFor(u), OTHER_PERM, { type: "PROVINCE" });
+    await expect(authz.require(ctxFor(u), OTHER_PERM, { type: "PROVINCE" })).resolves.toBeUndefined();
   });
 
   it("an unknown permission code is refused", async () => {
@@ -182,7 +182,7 @@ describe("authorizer: permission and scope against the database", () => {
     const u = await newUser();
     await assign(u, "PROVINCE_ROLE", { type: "PROVINCE" });
     await assign(u, "DENY_ROLE", { type: "HOSPITAL", hospitalId: H.KTH });
-    await authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.LRH });
+    await expect(authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.LRH })).resolves.toBeUndefined();
     await expect(authz.require(ctxFor(u), PERM, { type: "HOSPITAL", hospitalId: H.KTH })).rejects.toMatchObject({ details: { reason: "DENY_EXPLICIT" } });
   });
 
@@ -205,7 +205,7 @@ describe("authorizer: permission and scope against the database", () => {
   it("a revocation after an earlier success blocks the next call (no stale grant)", async () => {
     const u = await newUser();
     await assign(u, "PROVINCE_ROLE", { type: "PROVINCE" });
-    await authz.require(ctxFor(u), PERM, { type: "PROVINCE" });
+    await expect(authz.require(ctxFor(u), PERM, { type: "PROVINCE" })).resolves.toBeUndefined();
     await db.query(`UPDATE "UserRoleAssignment" SET "status"='REVOKED' WHERE "userId"=$1`, [u]);
     await expect(authz.require(ctxFor(u), PERM, { type: "PROVINCE" })).rejects.toBeInstanceOf(ForbiddenError);
   });
@@ -223,10 +223,10 @@ describe("authorizer: principal and session", () => {
   it("a stale sessionVersion is unauthenticated; bumping it revokes a previously good session", async () => {
     const u = await newUser();
     await assign(u, "PROVINCE_ROLE", { type: "PROVINCE" });
-    await authz.require(ctxFor(u, null, 1n), PERM, { type: "PROVINCE" });
+    await expect(authz.require(ctxFor(u, null, 1n), PERM, { type: "PROVINCE" })).resolves.toBeUndefined();
     await db.query(`UPDATE "GlobalUser" SET "sessionVersion"=2 WHERE "userId"=$1`, [u]);
     await expect(authz.require(ctxFor(u, null, 1n), PERM, { type: "PROVINCE" })).rejects.toBeInstanceOf(UnauthenticatedError);
-    await authz.require(ctxFor(u, null, 2n), PERM, { type: "PROVINCE" });
+    await expect(authz.require(ctxFor(u, null, 2n), PERM, { type: "PROVINCE" })).resolves.toBeUndefined();
   });
 
   it("a missing user, missing userId or missing sessionVersion is unauthenticated or refused", async () => {
@@ -238,7 +238,7 @@ describe("authorizer: principal and session", () => {
   });
 
   it("SYSTEM context is allowed; a SERVICE principal is refused", async () => {
-    await authz.require(systemContext(id()), PERM, { type: "PROVINCE" });
+    await expect(authz.require(systemContext(id()), PERM, { type: "PROVINCE" })).resolves.toBeUndefined();
     await expect(
       authz.require({ ...systemContext(id()), principal: { kind: "SERVICE", userId: null, sessionVersion: null } }, PERM, { type: "PROVINCE" }),
     ).rejects.toBeInstanceOf(ForbiddenError);
@@ -249,7 +249,7 @@ describe("authorizer: tenant guard", () => {
   it("even a province admin is blocked from another hospital while the request's active hospital is LRH", async () => {
     const u = await newUser();
     await assign(u, "PROVINCE_ROLE", { type: "PROVINCE" });
-    await authz.require(ctxFor(u, H.LRH), PERM, { type: "HOSPITAL", hospitalId: H.LRH });
+    await expect(authz.require(ctxFor(u, H.LRH), PERM, { type: "HOSPITAL", hospitalId: H.LRH })).resolves.toBeUndefined();
     await expect(authz.require(ctxFor(u, H.LRH), PERM, { type: "HOSPITAL", hospitalId: H.KTH })).rejects.toBeInstanceOf(TenantViolationError);
   });
 

@@ -4,6 +4,7 @@ import { APPOINTMENT_BOOKED_TEMPLATE, APPOINTMENT_CANCELLED_TEMPLATE, cancellati
 import { deterministicUuid } from "../src/modules/opd-scheduling/domain/derived-ids";
 import { NOTIFICATION_TEMPLATES, renderNotification } from "../src/modules/integrations-outbox/domain/notification-templates";
 import { validateInAppNotification } from "../src/modules/integrations-outbox/domain/notification-rules";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-11-17T10:00:00Z");
 const DOC = "44444444-4444-4444-8444-444444444444";
@@ -44,7 +45,7 @@ describe("validateBooking (G-1 default body)", () => {
     expect(fields(validateBooking({ ...ok, reason: "a\u0000b" }, NOW))).toEqual(["reason"]);
   });
   it("reports every problem at once", () => {
-    expect(fields(validateBooking({ doctorId: "x", scheduledAt: "x", reason: 1, extra: 1 }, NOW)).sort()).toEqual(["doctorId", "extra", "reason", "scheduledAt"]);
+    expect(fields(validateBooking({ doctorId: "x", scheduledAt: "x", reason: 1, extra: 1 }, NOW)).sort(compareAsText)).toEqual(["doctorId", "extra", "reason", "scheduledAt"]);
   });
 });
 

@@ -18,6 +18,7 @@ import type { Authorizer, ScopeRef } from "../src/shared/authorization";
 import { ConflictError, ForbiddenError, NotFoundError, TenantViolationError, UnauthenticatedError, ValidationError } from "../src/shared/errors";
 import { systemContext, type RequestContext } from "../src/shared/request-context";
 import type { SqlDb, TxRunner } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-11-14T10:00:00Z");
 const LATER = new Date("2026-11-14T11:00:00Z");
@@ -356,7 +357,7 @@ describe("assignRole", () => {
         assignRole({ db: asRunner(db), authorizer: allow, now: () => NOW }, ctx, input),
         assignRole({ db: asRunner(db2), authorizer: allow, now: () => NOW }, ctx, input),
       ]);
-      expect([a.created, b.created].sort()).toEqual([false, true]);
+      expect([a.created, b.created].sort(compareAsText)).toEqual([false, true]);
       expect(a.assignmentId).toBe(b.assignmentId);
       expect(await count("UserRoleAssignment", `"userId"=$1`, [target])).toBe(1);
     } finally {
@@ -486,7 +487,7 @@ describe("listAssignmentsForUser", () => {
 
   it("province authority sees every assignment, with a current flag", async () => {
     const list = await listAssignmentsForUser(deps(), await ctxFor(superId), person, { type: "PROVINCE" });
-    expect(list.map((a) => a.assignmentId).sort()).toEqual([lrhId, kthId, provinceId, revokedId].sort());
+    expect(list.map((a) => a.assignmentId).sort(compareAsText)).toEqual([lrhId, kthId, provinceId, revokedId].sort(compareAsText));
     const byId = Object.fromEntries(list.map((a) => [a.assignmentId, a]));
     expect(byId[lrhId]).toMatchObject({ roleCode: "NURSE_WARD_ER_OT", scopeType: "HOSPITAL", hospitalId: H.LRH, status: "ACTIVE", isCurrent: true, userId: person });
     expect(byId[revokedId]).toMatchObject({ status: "REVOKED", isCurrent: false });
@@ -495,7 +496,7 @@ describe("listAssignmentsForUser", () => {
 
   it("a Hospital Admin sees only the assignments inside their own hospital", async () => {
     const list = await listAssignmentsForUser(deps(), await ctxFor(adminLrh, H.LRH), person, hospital("LRH"));
-    expect(list.map((a) => a.assignmentId).sort()).toEqual([lrhId, revokedId].sort());
+    expect(list.map((a) => a.assignmentId).sort(compareAsText)).toEqual([lrhId, revokedId].sort(compareAsText));
   });
 
   it("refuses a scope the caller does not manage, and callers with no authority", async () => {

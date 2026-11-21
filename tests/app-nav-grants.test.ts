@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NAV, EMPTY_NAV_GRANTS, navPermissionCodes, pickNavPermissions, workspaceNav, type NavGrants, type NavGroup } from "../src/app/(portal)/shell/nav";
+import { compareAsText } from "@/shared/compare";
 
 const groups: NavGroup[] = [
   { label: "General", items: [{ label: "Home", href: "/home", ready: true }] },
@@ -68,6 +69,6 @@ describe("pickNavPermissions", () => {
     expect(pickNavPermissions(new Set(), groups)).toEqual([]);
   });
   it("navPermissionCodes lists each requirement once", () => {
-    expect([...navPermissionCodes(groups)].sort()).toEqual(["bed.manage", "session.revoke", "user.account.manage"]);
+    expect([...navPermissionCodes(groups)].sort(compareAsText)).toEqual(["bed.manage", "session.revoke", "user.account.manage"]);
   });
 });

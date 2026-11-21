@@ -5,10 +5,11 @@ import { getCommandDeps, requestContextFor } from "@/lib/identity";
 import { guardPage } from "@/lib/page-guard";
 import { requireUser } from "@/lib/session";
 import { requireCommandCentre } from "@/lib/workspaces";
+import { resetMfaAction } from "./actions";
 import { Empty, Icon, PageHeader, Pill, Stat, dateTime, initials } from "../../_ui/kit";
 
 export const metadata: Metadata = { title: "Staff accounts | KP Provincial HMS" };
-type SP = { q?: string | string[]; status?: string | string[] };
+type SP = { q?: string | string[]; status?: string | string[]; mfa?: string | string[] };
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 
 export default async function StaffAccountsPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -38,6 +39,8 @@ export default async function StaffAccountsPage({ searchParams }: { searchParams
       </div>
 
       <section className="panel-card">
+        {one(sp.mfa) === "reset" && <p className="form-ok" role="status">Verification was reset. The person will set up a new authenticator at their next sign-in and was signed out everywhere.</p>}
+        {one(sp.mfa) === "error" && <p className="form-error" role="alert">Verification could not be reset. You may not have the authority for this person (a privileged role needs a province-level administrator).</p>}
         <form method="get" action="/command/users" className="sx-toolbar" role="search">
           <div className="sx-search">
             <Icon name="search" size={16} />
@@ -68,6 +71,14 @@ export default async function StaffAccountsPage({ searchParams }: { searchParams
                     <td><div className="cell-actions">
                       <Link className="btn-secondary btn-sm" href={`/command/assignments?user=${r.userId}`}>Roles</Link>
                       <Link className="btn-secondary btn-sm" href={`/command/sessions?user=${r.userId}`}>Security</Link>
+                      <details>
+                        <summary className="btn-secondary btn-sm">Reset MFA</summary>
+                        <form action={resetMfaAction}>
+                          <input type="hidden" name="userId" value={r.userId} />
+                          <p className="cell-sub">Removes their authenticator and backup codes and signs them out. Do this only after confirming who they are in person.</p>
+                          <button type="submit" className="btn-secondary btn-sm">Yes, reset</button>
+                        </form>
+                      </details>
                     </div></td>
                   </tr>
                 ))}

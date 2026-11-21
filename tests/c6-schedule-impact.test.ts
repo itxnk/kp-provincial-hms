@@ -9,6 +9,7 @@ import { ClinicTimesNeedConfirmationError, listDoctorAppointments, setDoctorWeek
 import { ForbiddenError } from "../src/shared/errors";
 import type { RequestContext } from "../src/shared/request-context";
 import type { SqlDb, TxRunner } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-12-01T10:00:00.000Z"); // Tuesday 2026-12-01, 15:00 local
 const POLICY: SlotPolicy = { slotMinutes: 15, utcOffsetMinutes: 300, requireSchedule: false };
@@ -99,7 +100,7 @@ describe("counting", () => {
   it("Monday 14:00-17:00 -> 09:00-12:00 with six booked: asks for confirmation and lists all six", async () => {
     const c = await clinicWithSix();
     const e = await attempt(save(c.dep, [mon("09:00", "12:00")]));
-    expect(e.affected.map((a) => a.opdAppointmentId).sort()).toEqual([...c.ids].sort());
+    expect(e.affected.map((a) => a.opdAppointmentId).sort(compareAsText)).toEqual([...c.ids].sort(compareAsText));
     expect(e.affected.map((a) => a.scheduledStartAt)).toEqual(SIX.map((s) => s.replace(":00Z", ":00.000Z")));
   });
   it("counts only the appointments the change really removes", async () => {
@@ -194,8 +195,8 @@ describe("the flag on the doctor's own list", () => {
     await save(c.dep, [mon("09:00", "12:00")], e.digest);
     const keptTime = await book(c, "2026-12-07T04:00:00Z"); // 09:00 local: inside the NEW times
     const r = await listDoctorAppointments(listDeps(), as(c.userId), { hospitalId: hospitalA, from: "2026-12-07", to: "2026-12-07" });
-    const flagged = r.appointments.filter((a) => a.outsideClinicTimes).map((a) => a.opdAppointmentId).sort();
-    expect(flagged).toEqual([...c.ids].sort());
+    const flagged = r.appointments.filter((a) => a.outsideClinicTimes).map((a) => a.opdAppointmentId).sort(compareAsText);
+    expect(flagged).toEqual([...c.ids].sort(compareAsText));
     expect(r.appointments.find((a) => a.opdAppointmentId === cancelled)!.outsideClinicTimes).toBe(false);
     expect(r.appointments.find((a) => a.opdAppointmentId === keptTime)!.outsideClinicTimes).toBe(false);
   });

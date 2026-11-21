@@ -33,6 +33,14 @@ const deploy = async (
   );
   return staffDeploymentId;
 };
+/** Reads the stored row back, so a test proves what the database holds and not only that the insert did not throw. */
+const stored = async (staffDeploymentId: string) => {
+  const r = await db.query(
+    `SELECT "hospitalId","userId","hospitalDepartmentId","specialtyId","employmentStatus","effectiveFrom"::text AS "effectiveFrom","effectiveTo"::text AS "effectiveTo" FROM "StaffDeployment" WHERE "staffDeploymentId"=$1`,
+    [staffDeploymentId],
+  );
+  return r.rows[0] as { hospitalId: string; userId: string; hospitalDepartmentId: string | null; specialtyId: string | null; employmentStatus: string; effectiveFrom: string; effectiveTo: string | null } | undefined;
+};
 const ctxFor = (userId: string, active: string | null = null): RequestContext => ({ principal: { kind: "USER", userId, sessionVersion: 1n }, activeHospitalId: active, correlationId: id() });
 
 /** Grants the gated permission to a user at PROVINCE scope, so only the deployment rule decides. */
@@ -63,18 +71,25 @@ afterAll(async () => {
 describe("StaffDeployment constraints", () => {
   it("accepts a valid deployment with open end date and plain department/specialty ids (FKs come later, D-34)", async () => {
     const u = await user();
-    await deploy(u, H.LRH, { dept: id(), specialty: id() });
+    const dept = id();
+    const specialty = id();
+    const sid = await deploy(u, H.LRH, { dept, specialty });
+    expect(await stored(sid)).toEqual({ hospitalId: H.LRH, userId: u, hospitalDepartmentId: dept, specialtyId: specialty, employmentStatus: "ACTIVE", effectiveFrom: "2026-01-01", effectiveTo: null });
   });
   it("rejects an unknown employmentStatus", async () => {
     await expect(deploy(await user(), H.LRH, { status: "RETIRED" })).rejects.toThrow(/ck_staff_deployment_status/);
   });
   it("accepts every canonical status", async () => {
-    for (const s of ["ACTIVE", "ON_LEAVE", "SUSPENDED", "ENDED"]) await deploy(await user(), H.LRH, { status: s });
+    for (const status of ["ACTIVE", "ON_LEAVE", "SUSPENDED", "ENDED"]) {
+      const sid = await deploy(await user(), H.LRH, { status });
+      expect((await stored(sid))?.employmentStatus, status).toBe(status);
+    }
   });
   it("rejects effectiveTo before effectiveFrom, accepts equal dates", async () => {
     const u = await user();
     await expect(deploy(u, H.LRH, { from: "2026-05-02", to: "2026-05-01" })).rejects.toThrow(/ck_staff_deployment_dates/);
-    await deploy(u, H.LRH, { from: "2026-05-01", to: "2026-05-01" });
+    const sid = await deploy(u, H.LRH, { from: "2026-05-01", to: "2026-05-01" });
+    expect(await stored(sid)).toMatchObject({ effectiveFrom: "2026-05-01", effectiveTo: "2026-05-01" });
   });
   it("rejects an unknown hospital or user", async () => {
     await expect(deploy(await user(), id())).rejects.toThrow(/StaffDeployment_hospitalId_fkey/);
@@ -124,7 +139,7 @@ describe("authorizer: active deployment check", () => {
     const u = await user();
     await grantProvince(u);
     await deploy(u, H.LRH);
-    await gated().require(ctxFor(u), GATED, at(H.LRH));
+    await expect(gated().require(ctxFor(u), GATED, at(H.LRH))).resolves.toBeUndefined();
   });
   it("fails with no deployment at all, and a deployment at another hospital does not count", async () => {
     const u = await user();
@@ -132,7 +147,7 @@ describe("authorizer: active deployment check", () => {
     await expect(gated().require(ctxFor(u), GATED, at(H.LRH))).rejects.toMatchObject({ details: { reason: "NO_ACTIVE_DEPLOYMENT" } });
     await deploy(u, H.KTH);
     await expect(gated().require(ctxFor(u), GATED, at(H.LRH))).rejects.toBeInstanceOf(ForbiddenError);
-    await gated().require(ctxFor(u), GATED, at(H.KTH));
+    await expect(gated().require(ctxFor(u), GATED, at(H.KTH))).resolves.toBeUndefined();
   });
   it("fails for ON_LEAVE, SUSPENDED, ENDED, future-dated and expired deployments", async () => {
     for (const over of [{ status: "ON_LEAVE" }, { status: "SUSPENDED" }, { status: "ENDED" }, { from: "2026-11-15" }, { to: "2026-11-13" }]) {
@@ -147,13 +162,13 @@ describe("authorizer: active deployment check", () => {
     await grantProvince(u);
     await deploy(u, H.LRH, { status: "ENDED", to: "2026-06-30" });
     await deploy(u, H.LRH, { from: "2026-07-01" });
-    await gated().require(ctxFor(u), GATED, at(H.LRH));
+    await expect(gated().require(ctxFor(u), GATED, at(H.LRH))).resolves.toBeUndefined();
   });
   it("suspending the deployment blocks the very next call (no stale pass)", async () => {
     const u = await user();
     await grantProvince(u);
     const sid = await deploy(u, H.LRH);
-    await gated().require(ctxFor(u), GATED, at(H.LRH));
+    await expect(gated().require(ctxFor(u), GATED, at(H.LRH))).resolves.toBeUndefined();
     await db.query(`UPDATE "StaffDeployment" SET "employmentStatus"='SUSPENDED' WHERE "staffDeploymentId"=$1`, [sid]);
     await expect(gated().require(ctxFor(u), GATED, at(H.LRH))).rejects.toBeInstanceOf(ForbiddenError);
   });
@@ -167,7 +182,7 @@ describe("authorizer: active deployment check", () => {
   it("a permission that is not gated ignores deployments (default behaviour)", async () => {
     const u = await user();
     await grantProvince(u);
-    await createAuthorizer({ db: sql, now: () => NOW }).require(ctxFor(u), GATED, at(H.MMC));
+    await expect(createAuthorizer({ db: sql, now: () => NOW }).require(ctxFor(u), GATED, at(H.MMC))).resolves.toBeUndefined();
   });
   it("the permission check still comes first: a deployment alone grants nothing", async () => {
     const u = await user();

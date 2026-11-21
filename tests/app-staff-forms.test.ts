@@ -16,6 +16,7 @@ import {
   passwordChangeFailureMessage,
 } from "../src/lib/staff-forms";
 import { NAV, workspaceNav } from "../src/app/(portal)/shell/nav";
+import { compareAsText } from "@/shared/compare";
 
 const fd = (o: Record<string, string>) => ({ get: (k: string) => (k in o ? o[k] : null) });
 const UID = "9df40fa8-fd1b-4710-9bd2-5000d5f3f5ed";
@@ -29,7 +30,7 @@ describe("parseCreateStaffForm", () => {
   it("needs a name, an email and a CNIC, each with its own message", () => {
     const r = parseCreateStaffForm(fd({ fullName: "   ", email: "", cnic: "" }));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(Object.keys(r.fieldErrors).sort()).toEqual(["cnic", "email", "fullName"]);
+    if (!r.ok) expect(Object.keys(r.fieldErrors).sort(compareAsText)).toEqual(["cnic", "email", "fullName"]);
   });
   it("rejects emails without a domain dot, with spaces or with two @", () => {
     for (const email of ["amina", "amina@host", "a b@x.com", "a@@x.com", "@x.com"]) {
@@ -52,7 +53,7 @@ describe("parseCreateStaffForm", () => {
   });
   it("returns only name, email and CNIC: scope, hospital, role, status and password in the form are ignored", () => {
     const r = parseCreateStaffForm(fd({ fullName: "Amina", email: "a@x.com", cnic: CNIC, scope: "HOSPITAL", hospitalId: "11111111-1111-1111-1111-111111111111", roleCode: "SUPER_ADMIN", accountStatus: "ACTIVE", password: "chosen-by-admin" }));
-    expect(r.ok && Object.keys(r.value).sort()).toEqual(["cnic", "email", "fullName"]);
+    expect(r.ok && Object.keys(r.value).sort(compareAsText)).toEqual(["cnic", "email", "fullName"]);
     expect(JSON.stringify(r)).not.toContain("11111111");
     expect(JSON.stringify(r)).not.toContain("chosen-by-admin");
   });
@@ -112,7 +113,7 @@ describe("parseNewPasswordForm (second step of the first sign-in)", () => {
   it("reports missing new-password fields, and a missing hidden CNIC or temporary password as a form-level problem", () => {
     const r = parseNewPasswordForm(fd({}), 12);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(Object.keys(r.fieldErrors).sort()).toEqual(["confirmPassword", "form", "newPassword"]);
+    if (!r.ok) expect(Object.keys(r.fieldErrors).sort(compareAsText)).toEqual(["confirmPassword", "form", "newPassword"]);
   });
   it("applies the minimum length from the policy, and none when the policy is unknown", () => {
     const short = { ...good, newPassword: "short", confirmPassword: "short" };
@@ -186,7 +187,7 @@ describe("forgot and reset password forms (D-45)", () => {
   });
   it("reset form: each missing or malformed field gets its own message", () => {
     const r = parseResetPasswordForm(fd({}), 12);
-    expect(r.ok === false && Object.keys(r.fieldErrors).sort()).toEqual(["cnic", "code", "confirmPassword", "newPassword"]);
+    expect(r.ok === false && Object.keys(r.fieldErrors).sort(compareAsText)).toEqual(["cnic", "code", "confirmPassword", "newPassword"]);
     expect(parseResetPasswordForm(fd({ ...good, code: "12ab5678" }), 12).ok).toBe(false);
     expect(parseResetPasswordForm(fd({ ...good, code: "1234567" }), 12).ok).toBe(false);
   });

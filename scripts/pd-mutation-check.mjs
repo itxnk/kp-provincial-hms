@@ -4,6 +4,13 @@
 // Every file is restored afterwards, even on a crash or Ctrl+C.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+
+// Run vitest with the Node binary that is running this script and the project's own vitest file: no `npx`, no PATH lookup, no shell
+// (a PATH entry or a shell cannot swap in another program, and no argument is ever read by a shell).
+const vitestEntry = join(dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs');
+const runVitest = (files) => spawnSync(process.execPath, [vitestEntry, 'run', ...files, '--reporter=dot'], { encoding: 'utf8' });
 
 const opd = 'src/modules/opd-scheduling/';
 const care = 'src/modules/patient-care/';
@@ -81,7 +88,7 @@ for (const m of todo) {
   }
   originals.set(m.file, src);
   writeFileSync(m.file, src.replace(m.from, () => m.to));
-  const r = spawnSync('npx', ['vitest', 'run', ...(m.tests ?? TESTS), '--reporter=dot'], { encoding: 'utf8', shell: process.platform === 'win32' });
+  const r = runVitest(m.tests ?? TESTS);
   restore();
   results.push([m.id, r.status === 0 ? 'SURVIVED  <-- no test failed, add one' : 'caught']);
   console.log(`${m.id.padEnd(30)} ${results[results.length - 1][1]}`);

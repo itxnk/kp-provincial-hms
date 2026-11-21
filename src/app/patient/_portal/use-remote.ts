@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { PortalResult } from "@/lib/patient-portal-client";
 
+const LOAD_FAILED = "Something went wrong. Please try again.";
+
 export type Remote<T> = { state: "loading" } | { state: "done"; result: PortalResult<T> };
 
 /** Runs `load` when `key` changes (or `reload()` is called) and keeps the latest answer. A stale answer from an earlier key is dropped. */
@@ -13,7 +15,11 @@ export function useRemote<T>(load: () => Promise<PortalResult<T>>, key: string):
   useEffect(() => {
     let live = true;
     setRemote({ state: "loading" });
-    loader.current().then((result) => { if (live) setRemote({ state: "done", result }); });
+    // A loader that rejects must not leave the screen on "loading" for ever: the person gets the same error box as for any failed call.
+    loader.current().then(
+      (result) => { if (live) setRemote({ state: "done", result }); },
+      () => { if (live) setRemote({ state: "done", result: { kind: "error", message: LOAD_FAILED, status: 0 } }); },
+    );
     return () => { live = false; };
   }, [key, tick]);
   return {

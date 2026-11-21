@@ -97,3 +97,17 @@ export async function findPatientRecord(tx: SqlDb, patientId: string, patientRec
   const r = rows[0];
   return r ? { ...toRow(r), patientId: r.patientId as string, storageKey: r.storageKey as string } : null;
 }
+
+/**
+ * Step 5 (D-86): one released record by id ALONE, for the signed-link download. There is no session here, so the patient id is not in the WHERE; the caller
+ * must check the link against the patient id this returns before it reads anything. The release gate (G-7) still applies. Never use this for the patient's
+ * own reads: those go through `findPatientRecord`, which always scopes by the session's patient.
+ */
+export async function findReleasedRecordFile(tx: SqlDb, patientRecordFileId: string): Promise<RecordFileRow | null> {
+  const rows = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
+    `SELECT ${COLUMNS},"patientId","storageKey" FROM "PatientRecordFile" WHERE "patientRecordFileId" = $1::uuid AND ${RELEASED}`,
+    patientRecordFileId,
+  );
+  const r = rows[0];
+  return r ? { ...toRow(r), patientId: r.patientId as string, storageKey: r.storageKey as string } : null;
+}

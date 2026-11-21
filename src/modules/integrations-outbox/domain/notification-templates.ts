@@ -23,18 +23,30 @@ export const NOTIFICATION_TEMPLATES: NotificationCatalogue = {
   APPOINTMENT_BOOKED: {
     code: "APPOINTMENT_BOOKED",
     payloadKeys: ["appointmentId"],
-    wording: { title: "Appointment booked", body: "Your appointment has been booked. Open Appointments to see the details." },
+    wording: { title: "Appointment confirmed", body: "Your appointment has been confirmed. You can view the doctor, date and time under Appointments. Please arrive a few minutes early." },
   },
   APPOINTMENT_CANCELLED: {
     code: "APPOINTMENT_CANCELLED",
     payloadKeys: ["appointmentId"],
-    wording: { title: "Appointment cancelled", body: "Your appointment has been cancelled. Open Appointments to book a new one." },
+    wording: { title: "Appointment cancelled", body: "Your appointment has been cancelled and the time slot has been released. You can book a new appointment at any time from the Appointments page." },
   },
   // C-5 (D-78): written for the patient when the mobile number was changed. No payload (the number is never in a notice). PROVISIONAL wording (G-5).
   PHONE_NUMBER_CHANGED: {
     code: "PHONE_NUMBER_CHANGED",
     payloadKeys: [],
-    wording: { title: "Mobile number changed", body: "The mobile number on your account was changed. If this was not you, contact your hospital." },
+    wording: { title: "Mobile number updated", body: "The mobile number on your account has been changed. If you did not make this change, please contact your hospital immediately and change your password." },
+  },
+  // Written when staff release a record or a prescription to the patient portal (the staff side is not built yet, so nothing sends these today).
+  // The id is the only payload; no diagnosis, medicine or file name ever goes in a notice. PROVISIONAL wording (G-5).
+  RECORD_RELEASED: {
+    code: "RECORD_RELEASED",
+    payloadKeys: ["recordId"],
+    wording: { title: "New medical record available", body: "A new record has been added to your health file. You can view it under Medical Records." },
+  },
+  PRESCRIPTION_ISSUED: {
+    code: "PRESCRIPTION_ISSUED",
+    payloadKeys: ["prescriptionId"],
+    wording: { title: "New prescription available", body: "Your doctor has issued a new prescription. You can view the medicines under Prescriptions." },
   },
 };
 

@@ -2,13 +2,18 @@ import { createHash } from "node:crypto";
 import type { SqlTx } from "@/shared/audit-outbox";
 import { PERMISSIONS, ROLES, ROLE_GRANTS } from "./catalogue.data";
 
-/** Name-based UUID (v5 layout, SHA-1) so every environment seeds the same ids. Fixed namespace, never change it. */
+/**
+ * Name-based UUID so every environment seeds the same ids: SHA-256 of a fixed namespace plus the name, first 16 bytes, laid out as a
+ * version-8 (custom, RFC 9562) UUID. It replaces the earlier version-5 / SHA-1 form (SonarQube issue 001). The ids are identifiers only:
+ * not a secret, token or credential. Changing the namespace, the hash or the layout changes EVERY id (roles, permissions, grants,
+ * hospitals, districts, idempotency keys): do it only on an empty database that is re-seeded afterwards.
+ */
 const NAMESPACE = "6f1d3a52-8c47-4e0b-9a13-5b2e7c9d4a10";
 export function deterministicUuid(name: string): string {
   const ns = Buffer.from(NAMESPACE.replace(/-/g, ""), "hex");
-  const h = createHash("sha1").update(ns).update(name).digest();
-  h[6] = (h[6]! & 0x0f) | 0x50;
-  h[8] = (h[8]! & 0x3f) | 0x80;
+  const h = createHash("sha256").update(ns).update(name).digest();
+  h[6] = (h[6]! & 0x0f) | 0x80; // version 8
+  h[8] = (h[8]! & 0x3f) | 0x80; // RFC variant
   const x = h.subarray(0, 16).toString("hex");
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 }

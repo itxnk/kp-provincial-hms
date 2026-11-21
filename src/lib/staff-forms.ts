@@ -1,6 +1,7 @@
 // Pure rules for the staff create screen and the first-sign-in password step (F-6, reworked for D-44, C-09). No framework and no
 // database, so they are easy to test. These are shape checks and wording only. Every real rule (duplicate email or CNIC,
 // temporary-password window, lockout, password policy, who may create accounts) is decided by the M01 command on the server.
+import { isPlausibleEmail } from "@/shared/email-format";
 
 export interface FormLike {
   get(name: string): unknown;
@@ -18,13 +19,12 @@ const rawText = (fd: FormLike, name: string): string => {
 // so a typo is caught before the round trip; the command checks again.
 const MAX_NAME = 200;
 const MAX_EMAIL = 254;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CNIC = /^(\d{13}|\d{5}-\d{7}-\d)$/;
 /** A temporary password is 16 characters today; this only stops absurd input from being sent. */
 const MAX_TEMP_PASSWORD = 200;
 const MAX_PASSWORD = 1024;
 
-export const isEmailShape = (v: string): boolean => v.length > 0 && v.length <= MAX_EMAIL && EMAIL.test(v);
+export const isEmailShape = (v: string): boolean => v.length > 0 && v.length <= MAX_EMAIL && isPlausibleEmail(v);
 /** Shape only: 13 digits, with or without the two dashes. The official CNIC rules are still open (DB-TBD-02). */
 export const isCnicShape = (v: string): boolean => CNIC.test(v);
 

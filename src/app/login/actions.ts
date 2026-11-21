@@ -12,7 +12,8 @@ import {
 } from "@/modules/identity-access";
 import { toActionFailure } from "@/lib/action-result";
 import { parseNewPasswordForm, passwordChangeFailureMessage } from "@/lib/staff-forms";
-import { startSession } from "@/lib/session";
+import { sessionSecret, startSession } from "@/lib/session";
+import { setMfaChallenge } from "@/lib/mfa-challenge";
 import { getClientKey, getIdentityKeys, getRateLimiter } from "@/lib/staff-auth";
 import { getTxRunner } from "@/shared/db";
 
@@ -43,11 +44,16 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const cnic = String(formData.get("cnic") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const result = await authenticateStaff(
-    { db: getTxRunner(), hasher, policy: loadLoginPolicy(), invitePolicy: invitePolicyOrUndefined(), identityKeys: getIdentityKeys(), limiter: getRateLimiter() },
+    { db: getTxRunner(), hasher, policy: loadLoginPolicy(), invitePolicy: invitePolicyOrUndefined(), identityKeys: getIdentityKeys(), limiter: getRateLimiter(), mfa: { sessionSecret: sessionSecret() } },
     { identifier: cnic, password, clientKey: await getClientKey(), correlationId: randomUUID() },
   );
   if (!result.ok) {
     if (result.code === "PASSWORD_CHANGE_REQUIRED") return { step: "change", error: null, cnic };
+    if (result.code === "MFA_REQUIRED") {
+      // Password was right; the second factor comes next (C-8). The proof travels in a short-lived httpOnly cookie, never in the page.
+      await setMfaChallenge(result.challengeToken);
+      redirect(result.mode === "enrol" ? "/login/mfa/setup" : "/login/mfa");
+    }
     return { step: "signin", error: result.code === "INVALID_INPUT" ? "Enter your CNIC (13 digits) and password." : GENERIC, cnic };
   }
   await startSession(result.userId, result.sessionVersion);

@@ -18,6 +18,7 @@ import type { Authorizer, ScopeRef } from "../src/shared/authorization";
 import { ForbiddenError, NotFoundError, TenantViolationError, UnauthenticatedError, ValidationError } from "../src/shared/errors";
 import { systemContext, type RequestContext } from "../src/shared/request-context";
 import type { SqlDb, TxRunner } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-11-14T10:00:00Z");
 const REVOKE = "session.revoke";
@@ -230,7 +231,7 @@ describe("listSecurityEvents", () => {
 
   it("province authority sees the person's iam events only, newest first, without change summaries", async () => {
     const ev = await listSecurityEvents(deps(), await ctxFor(superId), person, { type: "PROVINCE" });
-    expect(ev.map((e) => e.actionCode).sort()).toEqual(["iam.role.assign", "iam.role.assign", "iam.session.revoke", "iam.staff.logout"]);
+    expect(ev.map((e) => e.actionCode).sort(compareAsText)).toEqual(["iam.role.assign", "iam.role.assign", "iam.session.revoke", "iam.staff.logout"]);
     const times = ev.map((e) => e.occurredAt.getTime());
     expect(times).toEqual([...times].sort((a, b) => b - a));
     expect(ev.every((e) => !("changeSummary" in e))).toBe(true);

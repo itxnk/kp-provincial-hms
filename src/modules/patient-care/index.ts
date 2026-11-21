@@ -10,3 +10,8 @@ export type { OwnRecord, OwnRecordFile, OwnRecordsQuery } from "./queries/own-re
 export type { RecordSortField } from "./repository/record-repository";
 export { FILE_URL_TTL_SECONDS, createDevFileUrlSigner, loadDevFileUrlSigner } from "./domain/file-url-signer";
 export type { DevFileUrlSigner, FileUrlSigner, SignInput, SignedFileUrl, VerifyOutcome } from "./domain/file-url-signer";
+// Step 5 (D-86): the demo download behind the signed link, and the local file store it reads from.
+export { downloadRecordFile } from "./queries/download-record-file";
+export type { DownloadOutcome } from "./queries/download-record-file";
+export { MAX_DEV_FILE_BYTES, createLocalFileStore, isSafeStorageKey, loadLocalFileStore } from "./domain/dev-file-store";
+export type { FileStore } from "./domain/dev-file-store";

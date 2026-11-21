@@ -6,6 +6,7 @@ import { AppError, ValidationError } from "@/shared/errors";
 import { createPatientApi } from "@/lib/patient-api/handlers";
 import type { ApiLogEntry, PatientApiCommands, PatientApiDeps } from "@/lib/patient-api/handlers";
 import { bearerToken, clientKeyOf, MAX_BODY_BYTES, parseAllowedOrigins, readCookie, readJsonBody, refreshCookieName } from "@/lib/patient-api/http";
+import { compareAsText } from "@/shared/compare";
 
 const ORIGIN = "https://portal.example.pk";
 const CNIC = "3520212345671";
@@ -74,8 +75,8 @@ const setCookies = (r: Response) => r.headers.getSetCookie();
 describe("route inventory (report 5)", () => {
   it("has a handler for each of the 16 endpoints and one preflight", () => {
     const { api } = setup();
-    expect(Object.keys(api).sort()).toEqual(
-      ["assistedVerify", "claimRequest", "forgot", "forgotVerify", "login", "loginOtpRequest", "loginOtpVerify", "logout", "lookup", "me", "options", "otpResend", "otpVerify", "refresh", "register", "reset", "setPassword"].sort(),
+    expect(Object.keys(api).sort(compareAsText)).toEqual(
+      ["assistedVerify", "claimRequest", "forgot", "forgotVerify", "login", "loginOtpRequest", "loginOtpVerify", "logout", "lookup", "me", "options", "otpResend", "otpVerify", "refresh", "register", "reset", "setPassword"].sort(compareAsText),
     );
   });
 });
@@ -134,7 +135,7 @@ describe("request body (report 7: server-side validation, no trust in the client
     const { api, commands } = setup();
     await api.register(post({ cnic: CNIC, fullName: "Test Person", phone: "03001234567", dateOfBirth: "1990-01-01", genderCode: "F", address: "Lane 1", isAdmin: true, hospitalId: "h-1" }));
     const input = commands.registerPatient.mock.calls[0]![1];
-    expect(Object.keys(input).sort()).toEqual(["address", "clientKey", "cnic", "correlationId", "dateOfBirth", "fullName", "genderCode", "phone"]);
+    expect(Object.keys(input).sort(compareAsText)).toEqual(["address", "clientKey", "cnic", "correlationId", "dateOfBirth", "fullName", "genderCode", "phone"]);
   });
   it("does not parse a body for GET /auth/me", async () => {
     const { api } = setup();
@@ -295,7 +296,7 @@ describe("sessions: access token in the body, refresh token only in an HttpOnly 
   it("login body has the access token and its times, and no session id, patient id, CNIC or phone", async () => {
     const { api } = setup();
     const b = await json(await api.login(post({ cnic: CNIC, password: PASSWORD })));
-    expect(Object.keys(b.data!).sort()).toEqual(["accessExpiresAt", "accessToken", "sessionExpiresAt"]);
+    expect(Object.keys(b.data!).sort(compareAsText)).toEqual(["accessExpiresAt", "accessToken", "sessionExpiresAt"]);
   });
   it("login failure sets no cookie and echoes nothing from the request", async () => {
     const { api } = setup({ loginPatientWithPassword: { ok: false, code: "AUTHENTICATION_FAILED" } });

@@ -8,6 +8,7 @@ import { createMemoryPortalStore } from "@/lib/patient-portal/limiter";
 import { RESOURCE_LISTS } from "@/lib/patient-portal/list-query";
 import type { OwnRecord } from "@/modules/patient-care";
 import type { OwnPrescription } from "@/modules/pharmacy-stores";
+import { compareAsText } from "@/shared/compare";
 
 const RID = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
 const HID = "11111111-1111-4111-8111-111111111111";
@@ -49,11 +50,11 @@ const req = (res: string, path = "", headers: Record<string, string> = auth()) =
 
 describe("V1.2 s.7 whitelists for records and prescriptions", () => {
   it("records: filters type, doctor_id, from, to; sorts record_date, created_at", () => {
-    expect(Object.keys(RESOURCE_LISTS.records.filters).sort()).toEqual(["doctor_id", "from", "to", "type"]);
+    expect(Object.keys(RESOURCE_LISTS.records.filters).sort(compareAsText)).toEqual(["doctor_id", "from", "to", "type"]);
     expect([...RESOURCE_LISTS.records.sorts]).toEqual(["record_date", "created_at"]);
   });
   it("prescriptions: filters doctor_id, from, to; sort issued_at", () => {
-    expect(Object.keys(RESOURCE_LISTS.prescriptions.filters).sort()).toEqual(["doctor_id", "from", "to"]);
+    expect(Object.keys(RESOURCE_LISTS.prescriptions.filters).sort(compareAsText)).toEqual(["doctor_id", "from", "to"]);
     expect([...RESOURCE_LISTS.prescriptions.sorts]).toEqual(["issued_at"]);
   });
 });
@@ -128,7 +129,7 @@ describe("GET /api/patient/records/:id (API-09)", () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body.data).toMatchObject({ id: RID, type: "LAB_REPORT", file: { url: "https://files.example.invalid/dev/x?e=1&n=2&s=3", expiresAt: "2026-11-17T10:15:00.000Z" } });
-    expect(Object.keys(body.data.file).sort()).toEqual(["expiresAt", "url"]);
+    expect(Object.keys(body.data.file).sort(compareAsText)).toEqual(["expiresAt", "url"]);
     expect(JSON.stringify(body)).not.toMatch(/storageKey|patient-1/);
     expect(getOwnRecord.mock.calls[0]![1]).toBe("patient-1");
   });

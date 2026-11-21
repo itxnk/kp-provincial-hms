@@ -7,3 +7,5 @@ export const PATIENT_PORTAL_ACTIVATED = "patient.portal.activated";
 export const PATIENT_SESSION_REVOKED = "patient.session.revoked";
 export const PATIENT_PASSWORD_RESET = "patient.password.reset";
 export const PATIENT_RECOVERY_ISSUED = "patient.recovery.issued";
+export const USER_MFA_ENROLLED = "user.mfa.enrolled";
+export const USER_MFA_RESET = "user.mfa.reset";

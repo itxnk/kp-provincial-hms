@@ -55,7 +55,8 @@ export function PortalShell({ active, title, kicker, children }: { active: NavKe
 
   useEffect(() => {
     let live = true;
-    getAccessToken().then(async (t) => {
+    const start = async () => {
+      const t = await getAccessToken();
       if (!live) return;
       if (!t) return router.replace("/patient/login");
       setReady(true);
@@ -63,7 +64,10 @@ export function PortalShell({ active, title, kicker, children }: { active: NavKe
       if (live) setMe(who);
       const r = await portalFetch<unknown[]>("notifications", { query: { is_read: "false", limit: 1 } });
       if (live && r.kind === "ok" && r.meta) setUnread(r.meta.total);
-    });
+    };
+    // If the session check itself fails, treat it as "no session": send the person to sign in instead of leaving "Checking your session…" up for ever.
+    // A failure after the page is already shown (name or unread count) is not fatal: those parts simply stay empty.
+    start().catch(() => { if (live) router.replace("/patient/login"); });
     return () => { live = false; };
   }, [router]);
 

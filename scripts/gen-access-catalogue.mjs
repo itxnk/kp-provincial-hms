@@ -9,6 +9,14 @@ const OUT = "src/modules/identity-access/seed/catalogue.data.ts";
 const text = readFileSync(SRC, "utf8");
 const lines = text.split("\n");
 
+/** One markdown table row to its cells: drop the outer pipes, split on "|", trim each cell. Plain string steps (no backtracking regular expression). */
+const splitRow = (line) => {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|")) row = row.slice(0, -1);
+  return row.split("|").map((cell) => cell.trim());
+};
+
 const sectionRows = (startRe, endRe) => {
   const start = lines.findIndex((l) => startRe.test(l));
   if (start < 0) throw new Error(`section not found: ${startRe}`);
@@ -17,7 +25,7 @@ const sectionRows = (startRe, endRe) => {
   return lines
     .slice(start + 1, end)
     .filter((l) => l.startsWith("| ") && !l.startsWith("| ---") && !l.startsWith("| **"))
-    .map((l) => l.replace(/^\|\s*/, "").replace(/\s*\|\s*$/, "").split(/\s*\|\s*/));
+    .map(splitRow);
 };
 
 // Appendix A: canonical role codes and scope model

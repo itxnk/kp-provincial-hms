@@ -10,6 +10,7 @@ import { listPatientSummaries } from "../src/modules/patient-identity";
 import { ForbiddenError } from "../src/shared/errors";
 import type { RequestContext } from "../src/shared/request-context";
 import type { SqlDb, TxRunner } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-12-01T10:00:00.000Z");
 const POLICY: SlotPolicy = { slotMinutes: 15, utcOffsetMinutes: 300, requireSchedule: false };
@@ -113,7 +114,7 @@ describe("listPatientSummaries", () => {
   it("returns name, date of birth and gender only", async () => {
     const rows = await runner.transaction((tx) => listPatientSummaries(tx, [p1, p1, "not-a-uuid"]));
     expect(rows).toEqual([{ patientId: p1, fullName: "Synthetic Patient One", dateOfBirth: "2000-05-01", genderCode: "FEMALE" }]);
-    expect(Object.keys(rows[0]!).sort()).toEqual(["dateOfBirth", "fullName", "genderCode", "patientId"]);
+    expect(Object.keys(rows[0]!).sort(compareAsText)).toEqual(["dateOfBirth", "fullName", "genderCode", "patientId"]);
   });
   it("returns nothing for an empty list", async () => expect(await runner.transaction((tx) => listPatientSummaries(tx, []))).toEqual([]));
 });

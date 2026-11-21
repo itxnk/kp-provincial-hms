@@ -1,5 +1,6 @@
 // Navigation model for the app shell. Hiding an item is a convenience, not security: every route behind an item still
 // authorizes on the server (CLAUDE.md, architecture 16.2).
+import { compareCodeUnits } from "@/shared/compare";
 
 export interface NavItem {
   label: string;
@@ -95,7 +96,7 @@ export function navPermissionCodes(groups: readonly NavGroup[]): Set<string> {
 /** Keeps only the granted codes that some menu item asks for. Sorted, so the output is stable. */
 export function pickNavPermissions(granted: ReadonlySet<string>, groups: readonly NavGroup[]): string[] {
   const wanted = navPermissionCodes(groups);
-  return [...granted].filter((c) => wanted.has(c)).sort();
+  return [...granted].filter((c) => wanted.has(c)).sort(compareCodeUnits);
 }
 
 const isSlugHref = (href: string) => href.includes(":slug");

@@ -17,8 +17,11 @@
     "db:seed:hospitals": "tsx scripts/seed-dev-hospitals.ts",
     "db:seed:dev": "tsx scripts/seed-dev-data.ts",
     "db:seed:demo": "tsx scripts/seed-dev-schedule.ts",
+    "db:seed:records": "tsx scripts/seed-dev-record-file.ts",
     "pa:cleanup": "tsx scripts/cleanup-pending-patients.ts",
-    "gen:catalogue": "node scripts/gen-access-catalogue.mjs"
+    "staff:reset-mfa": "tsx scripts/reset-staff-mfa.ts",
+    "gen:catalogue": "node scripts/gen-access-catalogue.mjs",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -36,6 +39,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.0",
     "prisma": "^7.10.1",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",
