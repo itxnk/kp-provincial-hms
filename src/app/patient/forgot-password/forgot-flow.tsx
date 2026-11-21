@@ -37,6 +37,7 @@ export function ForgotFlow() {
           <Field id="cnic" label="CNIC"><input id="cnic" name="cnic" inputMode="numeric" autoComplete="username" maxLength={15} required /></Field>
           <Field id="phone" label="Mobile number"><input id="phone" name="phone" type="tel" autoComplete="tel" required /></Field>
           <button type="submit" className="pt-btn" disabled={pending}>{pending ? "Sending…" : "Send code"}</button>
+          <p className="pt-lead"><Link href="/patient/assisted-recovery">My phone is not available</Link></p>
         </form>
       )}
 

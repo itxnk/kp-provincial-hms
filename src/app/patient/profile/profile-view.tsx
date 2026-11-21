@@ -7,6 +7,7 @@ import { PortalShell, usePortal } from "../_portal/shell";
 import { useRemote } from "../_portal/use-remote";
 import { ErrorBox, Loading, PageHead } from "../_portal/ui";
 import { PasswordInput } from "../_ui";
+import { PhoneChange } from "./phone-change";
 
 export const ProfileView = () => <PortalShell active="profile" title="My profile"><Inner /></PortalShell>;
 
@@ -23,11 +24,9 @@ function Inner() {
     setSaved(false);
     setFailure(null);
     setNote(null);
-    // Only what changed is sent. The CNIC, name and date of birth cannot be changed here.
-    const phone = String(form.get("phone") ?? "").trim();
+    // Only the address is sent. The mobile number changes through PhoneChange (a code to the new number, C-5); CNIC, name and date of birth cannot be changed here.
     const address = String(form.get("address") ?? "").trim();
     const body: Record<string, string> = {};
-    if (phone !== (current.phone ?? "")) body.phone = phone;
     if (address !== (current.address ?? "")) body.address = address;
     if (Object.keys(body).length === 0) return setNote("Nothing to save: you have not changed anything.");
     setBusy(true);
@@ -42,7 +41,7 @@ function Inner() {
   const fieldError = (f: string) => (failure?.kind === "invalid" ? failure.errors.find((e) => e.field === f)?.message : undefined);
   return (
     <>
-      <PageHead title="Your details" text="Keep your phone number and address up to date so the hospital can reach you." />
+      <PageHead title="Your details" text="Keep your mobile number and address up to date so the hospital can reach you." />
       <section className="pd-panel">
         <dl className="pp-facts">
           <div><dt>Full name</dt><dd>{p.fullName}</dd></div>
@@ -52,17 +51,12 @@ function Inner() {
         <p className="pp-note">Your name, CNIC and date of birth cannot be changed here. Please contact the hospital registration desk to correct them.</p>
       </section>
       <section className="pd-panel">
-        <div className="pd-panel-head"><h3>Contact details</h3></div>
+        <div className="pd-panel-head"><h3>Address</h3></div>
         {saved && <p className="pt-ok" role="status">Your details were updated.</p>}
         {note && <p className="pp-note" role="status">{note}</p>}
         {failure && failure.kind !== "invalid" && <ErrorBox failure={failure} />}
-        {failure?.kind === "invalid" && !fieldError("phone") && !fieldError("address") && <ErrorBox failure={failure} />}
-        <form key={`${p.phone}|${p.address}`} className="pp-form" noValidate onSubmit={(e) => { e.preventDefault(); void save(new FormData(e.currentTarget), p); }}>
-          <div className="pt-row">
-            <label htmlFor="phone">Mobile number</label>
-            <input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" defaultValue={p.phone ?? ""} />
-            {fieldError("phone") && <p className="pt-error" role="alert">{fieldError("phone")}</p>}
-          </div>
+        {failure?.kind === "invalid" && !fieldError("address") && <ErrorBox failure={failure} />}
+        <form key={p.address ?? ""} className="pp-form" noValidate onSubmit={(e) => { e.preventDefault(); void save(new FormData(e.currentTarget), p); }}>
           <div className="pt-row">
             <label htmlFor="address">Address</label>
             <textarea id="address" name="address" rows={3} maxLength={500} defaultValue={p.address ?? ""} />
@@ -71,6 +65,7 @@ function Inner() {
           <div className="pp-actions"><button type="submit" className="pp-btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
         </form>
       </section>
+      <PhoneChange current={p.phone} onChanged={setData} />
       <ChangePassword />
     </>
   );

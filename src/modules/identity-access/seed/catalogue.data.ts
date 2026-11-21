@@ -244,6 +244,12 @@ export const PERMISSIONS: PermissionSeed[] = [
     "description": "Approve/execute patient merge under approved process."
   },
   {
+    "permissionCode": "patient.portal.recover",
+    "resourceCode": "patient.portal",
+    "actionCode": "recover",
+    "description": "Verify a patient in person and issue a one-time code so the patient can reset the portal password when the phone on file is unavailable (hospital-assisted recovery). PROPOSED by D-77, not in the approved matrix."
+  },
+  {
     "permissionCode": "patient.record.read_own",
     "resourceCode": "patient.record",
     "actionCode": "read_own",
@@ -593,6 +599,10 @@ export const ROLE_GRANTS: GrantSeed[] = [
   {
     "roleCode": "MEDICAL_RECORDS_OFFICER",
     "permissionCode": "patient.identity.merge.review"
+  },
+  {
+    "roleCode": "REGISTRATION_OFFICER",
+    "permissionCode": "patient.portal.recover"
   },
   {
     "roleCode": "CONSULTANT_SPECIALIST",

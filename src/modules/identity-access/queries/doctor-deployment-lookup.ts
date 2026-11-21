@@ -65,3 +65,44 @@ export async function listUserNames(db: SqlDb, userIds: readonly string[]): Prom
   if (ids.length === 0) return [];
   return db.$queryRawUnsafe<UserName[]>(`SELECT "userId", "fullName" FROM "GlobalUser" WHERE "userId" = ANY($1::uuid[])`, ids);
 }
+
+/**
+ * C-6 (D-79): which of these deployments count on a UTC day: status ACTIVE and the day inside [effectiveFrom, effectiveTo] (the D-34 rule, same as
+ * listActiveDeploymentsForUser). Used to keep the patient's doctor list to doctors who can actually be booked. Returns ids only.
+ */
+export async function filterActiveDeploymentIds(db: SqlDb, deploymentIds: readonly string[], day: string): Promise<string[]> {
+  const ids = [...new Set(deploymentIds)].filter((v) => UUID.test(v));
+  if (ids.length === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  const rows = await db.$queryRawUnsafe<Array<{ staffDeploymentId: string }>>(
+    `SELECT "staffDeploymentId" FROM "StaffDeployment"
+      WHERE "staffDeploymentId" = ANY($1::uuid[]) AND "employmentStatus" = 'ACTIVE' AND "hospitalDepartmentId" IS NOT NULL
+        AND "effectiveFrom" <= $2::date AND ("effectiveTo" IS NULL OR "effectiveTo" >= $2::date)`,
+    ids,
+    day,
+  );
+  return rows.map((r) => r.staffDeploymentId);
+}
+
+export interface ClinicDeployment {
+  staffDeploymentId: string;
+  userId: string;
+  fullName: string;
+  jobTitleCode: string;
+  hospitalDepartmentId: string;
+}
+/**
+ * Staff who can be given clinic times at one hospital on `day`: deployment ACTIVE, the day inside its period, and posted to a department.
+ * No permission check: the caller (the schedule screen) authorizes `schedule.local.manage` at this hospital first.
+ */
+export async function listClinicDeployments(db: SqlDb, hospitalId: string, day: string): Promise<ClinicDeployment[]> {
+  if (!UUID.test(hospitalId) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  return db.$queryRawUnsafe<ClinicDeployment[]>(
+    `SELECT d."staffDeploymentId", d."userId", u."fullName", d."jobTitleCode", d."hospitalDepartmentId"
+       FROM "StaffDeployment" d JOIN "GlobalUser" u ON u."userId" = d."userId"
+      WHERE d."hospitalId" = $1::uuid AND d."employmentStatus" = 'ACTIVE' AND d."hospitalDepartmentId" IS NOT NULL
+        AND d."effectiveFrom" <= $2::date AND (d."effectiveTo" IS NULL OR d."effectiveTo" >= $2::date)
+      ORDER BY u."fullName", d."staffDeploymentId" LIMIT 500`,
+    hospitalId,
+    day,
+  );
+}

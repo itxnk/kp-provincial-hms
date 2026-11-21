@@ -20,11 +20,20 @@ const PATIENT = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
 const KEY = "0b9f8e7d-6c5b-4a39-8271-605f4e3d2c1b";
 
 describe("template catalogue (G-5)", () => {
-  it("holds one synthetic template and NO wording: wording is not ours to invent", () => {
-    expect(Object.keys(NOTIFICATION_TEMPLATES)).toEqual(["SYNTHETIC_NOTICE", "APPOINTMENT_BOOKED", "APPOINTMENT_CANCELLED"]);
+  it("the synthetic template has no wording; the three real templates carry provisional wording (G-5)", () => {
+    expect(Object.keys(NOTIFICATION_TEMPLATES)).toEqual(["SYNTHETIC_NOTICE", "APPOINTMENT_BOOKED", "APPOINTMENT_CANCELLED", "PHONE_NUMBER_CHANGED"]);
     expect(NOTIFICATION_TEMPLATES.SYNTHETIC_NOTICE!.wording).toBeNull();
     expect(renderNotification("SYNTHETIC_NOTICE", { noticeRef: "A1" })).toEqual({ title: null, body: null });
     expect(renderNotification("NOT_IN_THE_CATALOGUE", {})).toEqual({ title: null, body: null });
+    for (const c of ["APPOINTMENT_BOOKED", "APPOINTMENT_CANCELLED", "PHONE_NUMBER_CHANGED"]) {
+      const w = NOTIFICATION_TEMPLATES[c]!.wording;
+      expect(w).not.toBeNull();
+      // provisional wording holds no placeholders and no digits, so it can never carry a phone number, CNIC, date or id
+      expect(w!.title + w!.body).not.toMatch(/[{}0-9]/);
+      const r = renderNotification(c, {});
+      expect(r.title).toBe(w!.title);
+      expect(r.body).toBe(w!.body);
+    }
   });
   it("once a template has wording, placeholders are filled from the payload only (test catalogue, test strings)", () => {
     const cat = { T_TEST: { code: "T_TEST", payloadKeys: ["ref"], wording: { title: "Title {ref}", body: "Body {ref} {missing}" } } };

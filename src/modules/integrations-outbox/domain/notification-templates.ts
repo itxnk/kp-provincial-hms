@@ -1,7 +1,10 @@
-// PD-3 / G-5 (D-70): the notification TEMPLATE catalogue. The wording of every template is an APPROVED-TEMPLATE decision that nobody has made yet,
-// so the catalogue holds ONE synthetic template with `wording: null`: the API then returns `title: null` and `body: null` and shows the template
-// code and the minimal payload. When a template is approved, its wording is added here as data (title and body with {payloadKey} placeholders);
-// no route, query or table changes. Do NOT write wording of your own in this file.
+// PD-3 / G-5 (D-70): the notification TEMPLATE catalogue. Wording is data: a template's title and body (with {payloadKey} placeholders) live here, and no
+// route, query or table changes when wording changes. SYNTHETIC_NOTICE stays wording-less on purpose (the API then returns `title: null` and `body: null`),
+// so tests and other modules have a template that shows the "no wording" path.
+//
+// PROVISIONAL WORDING: the wording of APPOINTMENT_BOOKED, APPOINTMENT_CANCELLED and PHONE_NUMBER_CHANGED was added so the API returns real text instead of
+// null. It is NOT yet approved by the PM (G-5). It is deliberately short, contains no placeholders and no personal data (no name, number, doctor or date), so
+// replacing it with the approved text is a change to these strings only.
 
 export interface NotificationTemplate {
   code: string;
@@ -13,12 +16,26 @@ export interface NotificationTemplate {
 
 export type NotificationCatalogue = Readonly<Record<string, NotificationTemplate>>;
 
-/** TBD catalogue (G-5). SYNTHETIC_NOTICE exists so other modules and tests have something to call; it is not a real message. */
+/** The catalogue (wording provisional, G-5). SYNTHETIC_NOTICE exists so other modules and tests have something to call; it is not a real message. */
 export const NOTIFICATION_TEMPLATES: NotificationCatalogue = {
   SYNTHETIC_NOTICE: { code: "SYNTHETIC_NOTICE", payloadKeys: ["noticeRef"], wording: null },
-  // PD-5 (D-72): the two notices an appointment change creates. Codes only; wording is still G-5 (null = the API shows title/body null).
-  APPOINTMENT_BOOKED: { code: "APPOINTMENT_BOOKED", payloadKeys: ["appointmentId"], wording: null },
-  APPOINTMENT_CANCELLED: { code: "APPOINTMENT_CANCELLED", payloadKeys: ["appointmentId"], wording: null },
+  // PD-5 (D-72): the two notices an appointment change creates. PROVISIONAL wording (G-5): not yet approved by the PM.
+  APPOINTMENT_BOOKED: {
+    code: "APPOINTMENT_BOOKED",
+    payloadKeys: ["appointmentId"],
+    wording: { title: "Appointment booked", body: "Your appointment has been booked. Open Appointments to see the details." },
+  },
+  APPOINTMENT_CANCELLED: {
+    code: "APPOINTMENT_CANCELLED",
+    payloadKeys: ["appointmentId"],
+    wording: { title: "Appointment cancelled", body: "Your appointment has been cancelled. Open Appointments to book a new one." },
+  },
+  // C-5 (D-78): written for the patient when the mobile number was changed. No payload (the number is never in a notice). PROVISIONAL wording (G-5).
+  PHONE_NUMBER_CHANGED: {
+    code: "PHONE_NUMBER_CHANGED",
+    payloadKeys: [],
+    wording: { title: "Mobile number changed", body: "The mobile number on your account was changed. If this was not you, contact your hospital." },
+  },
 };
 
 /** Title and body for a stored notification. Placeholders are filled from the payload only; a missing key leaves an empty string. */

@@ -1,9 +1,10 @@
+
 services:
   postgres:
     image: postgres:16
     environment:
       POSTGRES_USER: kp
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kp_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kp_dev}
       POSTGRES_DB: kp_hms
     ports:
       - "5433:5432"
@@ -33,7 +34,7 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://kp:${POSTGRES_PASSWORD:-kp_dev_password}@postgres:5432/kp_hms?schema=public
+      DATABASE_URL: postgresql://kp:${POSTGRES_PASSWORD:-kp_dev}@postgres:5432/kp_hms?schema=public
       REDIS_URL: redis://redis:6379
       SESSION_SECRET: ${SESSION_SECRET:-dev-only-change-in-production-secret}
     depends_on:

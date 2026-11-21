@@ -12,3 +12,8 @@ export interface MedicineView { name: string; strength: string; dosageForm: stri
 export interface PrescriptionView { id: string; status: string; issuedAt: string; createdAt: string; doctor: NamedRef | null; hospital: PlaceRef | null; medicines: MedicineView[] }
 export interface NotificationView { id: string; templateCode: string; title: string | null; body: string | null; isRead: boolean; readAt: string | null; createdAt: string }
 export interface ProfileView { patientId: string; fullName: string; dateOfBirth: string | null; cnicMasked: string; phone: string | null; address: string | null }
+
+// C-6 (D-79): the doctor list and one doctor's free slots (GET /api/patient/doctors and /doctors/:id/slots).
+export interface DoctorView { id: string; fullName: string; hospital: PlaceRef; department: PlaceRef }
+export interface SlotView { startsAt: string; endsAt: string }
+export interface SlotsView { doctor: NamedRef; hospital: PlaceRef | null; department: PlaceRef | null; slotMinutes: number; from: string; to: string; slots: SlotView[] }

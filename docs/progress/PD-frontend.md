@@ -23,3 +23,6 @@ Rules kept: 401 goes to `/patient/login` (after one automatic session renew); 42
 - G-5: notification title and body are null until the wording is approved; the screen shows the template name instead.
 - Record file link points at the DEV signer host; there is no file-serving route yet (infrastructure decision).
 - The old login layout still renders under the dashboard (the dashboard covers it with a fixed full-screen frame); moving the sign-in screens into their own route group would remove that.
+
+## C-5 phone change (2026-11-19, frontend part, written against a PROPOSED contract)
+`/patient/profile` has a new "Mobile number" panel (`profile/phone-change.tsx`): type the new number, then the 6-digit code sent to it, with expiry and resend timers; the number changes only after the code is right. The address form no longer sends `phone`. Helpers `src/lib/patient-phone-change.ts` (`readOtpTimes`, `phoneChangeProblem`); contract `docs/progress/C5-phone-change-contract.md` (backend not built). Test `tests/app-patient-phone.test.ts` (10). **Run:** `tsc --noEmit` clean; 49 frontend and architecture tests pass. **NOT run:** in a browser, `next build`, against a real server (routes do not exist yet).

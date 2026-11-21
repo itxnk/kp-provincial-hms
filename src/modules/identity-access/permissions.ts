@@ -10,4 +10,5 @@ export const M01_PERMISSIONS: PermissionDef[] = [
   { code: "role.assignment.manage", description: "Create/change/revoke scoped user-role assignments." },
   { code: "staff.deployment.manage", description: "Add/update staff deployment at one hospital." },
   { code: "session.revoke", description: "Revoke or invalidate sessions after role/scope/account changes." },
+  { code: "patient.portal.recover", description: "Verify a patient in person and issue a one-time code so the patient can reset the portal password (PROPOSED, D-77)." },
 ];

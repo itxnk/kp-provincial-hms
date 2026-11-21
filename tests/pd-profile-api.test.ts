@@ -10,18 +10,21 @@ const GOOD = "good.access.token";
 const PROFILE: PatientProfile = { patientId: "patient-1", fullName: "Synthetic Patient", dateOfBirth: "1990-01-02", genderCode: "FEMALE", cnicMasked: "35202-*******-1", phone: "+923001234567", address: "House 1, Street 2, Mardan" };
 
 type Fn = (...a: never[]) => unknown;
-function setup(over: { update?: Fn; get?: Fn; changePassword?: Fn } = {}) {
+function setup(over: { update?: Fn; get?: Fn; changePassword?: Fn; phoneRequest?: Fn; phoneVerify?: Fn } = {}) {
   const getCurrentPatient = vi.fn(async (_d: unknown, i: { accessToken: unknown }) => (i.accessToken === GOOD ? { ok: true as const, patientId: "patient-1", patientSessionId: "s-1", authMethod: "PASSWORD" as const } : { ok: false as const, code: "UNAUTHENTICATED" as const }));
   const getPatientProfile = vi.fn<Fn>(over.get ?? (async () => PROFILE));
-  const updatePatientContact = vi.fn<Fn>(over.update ?? (async () => ({ ok: true, profile: PROFILE, changedFields: ["phone"] })));
+  const updatePatientContact = vi.fn<Fn>(over.update ?? (async () => ({ ok: true, profile: PROFILE, changedFields: ["address"] })));
   const changePassword = vi.fn<Fn>(over.changePassword ?? (async () => ({ ok: true, otherSessionsEnded: 2 })));
+  const phoneRequest = vi.fn<Fn>(over.phoneRequest ?? (async () => ({ ok: true, validSeconds: 300, cooldownSeconds: 60 })));
+  const phoneVerify = vi.fn<Fn>(over.phoneVerify ?? (async () => ({ ok: true, otherSessionsEnded: 1 })));
   const h = createProfileHandlers({
     getCurrentPatient: getCurrentPatient as never, sessionDeps: {} as never, limiter: createMemoryPortalStore(), allowedOrigins: ["https://portal.example.pk"], newId: () => "corr-1",
     db: { transaction: async (fn: (tx: never) => unknown) => fn({} as never) } as never, keys: {} as never,
     commands: { getPatientProfile: getPatientProfile as never, updatePatientContact: updatePatientContact as never },
     changePassword: changePassword as never,
+    phoneChange: { request: phoneRequest as never, verify: phoneVerify as never },
   });
-  return { h, getPatientProfile, updatePatientContact, changePassword };
+  return { h, getPatientProfile, updatePatientContact, changePassword, phoneRequest, phoneVerify };
 }
 const auth = { authorization: `Bearer ${GOOD}` };
 const patch = (body: unknown, headers: Record<string, string> = {}) =>
@@ -60,14 +63,14 @@ describe("GET /api/patient/profile (API-02)", () => {
 describe("PATCH /api/patient/profile (API-03)", () => {
   it("200 with the updated profile and a fixed message; the command gets the session patient, the body, IP and user agent", async () => {
     const { h, updatePatientContact } = setup();
-    const r = await h.patch(patch({ phone: "03001234567" }, { "user-agent": "UA/1", "x-forwarded-for": "203.0.113.9" }));
+    const r = await h.patch(patch({ address: "House 1, Street 2, Mardan" }, { "user-agent": "UA/1", "x-forwarded-for": "203.0.113.9" }));
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ success: true, message: "Profile updated", data: PROFILE });
-    expect(updatePatientContact).toHaveBeenCalledWith(expect.anything(), { patientId: "patient-1", body: { phone: "03001234567" }, correlationId: "corr-1", ipAddress: "203.0.113.9", userAgent: "UA/1" });
+    expect(updatePatientContact).toHaveBeenCalledWith(expect.anything(), { patientId: "patient-1", body: { address: "House 1, Street 2, Mardan" }, correlationId: "corr-1", ipAddress: "203.0.113.9", userAgent: "UA/1" });
   });
   it("a body that names another patient does not change who is updated", async () => {
     const { h, updatePatientContact } = setup();
-    await h.patch(patch({ phone: "03001234567", patientId: "patient-2", patient_id: "patient-2" }));
+    await h.patch(patch({ address: "House 1, Street 2, Mardan", patientId: "patient-2", patient_id: "patient-2" }));
     expect((updatePatientContact.mock.calls[0] as unknown as [unknown, { patientId: string }])[1].patientId).toBe("patient-1");
   });
   it("a validation failure is a 400 with the errors[] shape and no echoed value", async () => {
@@ -89,23 +92,111 @@ describe("PATCH /api/patient/profile (API-03)", () => {
   });
   it("5 per minute per patient: the 6th is a 429 with Retry-After and the command is not called again", async () => {
     const { h, updatePatientContact } = setup();
-    for (let i = 0; i < 5; i++) expect((await h.patch(patch({ phone: "03001234567" }))).status).toBe(200);
-    const r = await h.patch(patch({ phone: "03001234567" }));
+    for (let i = 0; i < 5; i++) expect((await h.patch(patch({ address: "House 1, Street 2, Mardan" }))).status).toBe(200);
+    const r = await h.patch(patch({ address: "House 1, Street 2, Mardan" }));
     expect(r.status).toBe(429);
     expect(Number(r.headers.get("Retry-After"))).toBeGreaterThanOrEqual(1);
     expect(updatePatientContact).toHaveBeenCalledTimes(5);
   });
   it("401 without a session before the body is even read; GET is not counted against the PATCH limit", async () => {
     const { h, updatePatientContact } = setup();
-    expect((await h.patch(patch({ phone: "03001234567" }, { authorization: "Bearer nope" }))).status).toBe(401);
+    expect((await h.patch(patch({ address: "House 1, Street 2, Mardan" }, { authorization: "Bearer nope" }))).status).toBe(401);
     for (let i = 0; i < 10; i++) await h.get(get());
-    expect((await h.patch(patch({ phone: "03001234567" }))).status).toBe(200);
+    expect((await h.patch(patch({ address: "House 1, Street 2, Mardan" }))).status).toBe(200);
     expect(updatePatientContact).toHaveBeenCalledTimes(1);
   });
   it("a thrown error is a generic 500 that carries no personal data", async () => {
-    const r = await setup({ update: async () => { throw new Error("INSERT failed for +923001234567"); } }).h.patch(patch({ phone: "03001234567" }));
+    const r = await setup({ update: async () => { throw new Error("INSERT failed for +923001234567"); } }).h.patch(patch({ address: "House 1, Street 2, Mardan" }));
     expect(r.status).toBe(500);
     expect(await r.text()).not.toMatch(/INSERT|923001234567/);
+  });
+});
+
+describe("PATCH /api/patient/profile refuses the phone (C-5, D-78)", () => {
+  it("a body with phone is a 400 field error, even with an address, and nothing is written", async () => {
+    const { h, updatePatientContact } = setup();
+    for (const body of [{ phone: "03001234567" }, { phone: "03001234567", address: "House 1, Street 2, Mardan" }, { phone: null }]) {
+      const r = await h.patch(patch(body));
+      expect(r.status).toBe(400);
+      const j = await r.json();
+      expect(j.errors).toEqual([{ field: "phone", message: "Change your mobile number with the code sent to the new number." }]);
+      expect(JSON.stringify(j)).not.toContain("3001234567");
+    }
+    expect(updatePatientContact).not.toHaveBeenCalled();
+  });
+});
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`https://x.test/api/patient/profile/phone/${path}`, { method: "POST", headers: { "content-type": "application/json", ...auth, ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+
+describe("POST /api/patient/profile/phone/request (C-5)", () => {
+  it("200 with the server's two timers; the command gets the SESSION patient, the typed phone, IP and user agent", async () => {
+    const { h, phoneRequest } = setup();
+    const r = await h.phoneRequest(post("request", { phone: "03451112223", patientId: "patient-2" }, { "user-agent": "UA/1", "x-forwarded-for": "203.0.113.9" }));
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.data).toEqual({ validSeconds: 300, cooldownSeconds: 60 });
+    expect(phoneRequest).toHaveBeenCalledWith({ patientId: "patient-1", phone: "03451112223", correlationId: "corr-1", ipAddress: "203.0.113.9", userAgent: "UA/1" });
+  });
+  it("maps the refusals: bad phone and same phone are 400 on field phone, cooldown is 429 with Retry-After, a failed send is a fixed 409, not eligible is 404", async () => {
+    const t = async (result: unknown) => { const r = await setup({ phoneRequest: async () => result }).h.phoneRequest(post("request", { phone: "x" })); return { r, j: await r.json() }; };
+    expect((await t({ ok: false, code: "INVALID_PHONE" })).r.status).toBe(400);
+    const same = await t({ ok: false, code: "SAME_PHONE" });
+    expect(same.r.status).toBe(400);
+    expect(same.j.errors).toEqual([{ field: "phone", message: "This is already the number on your account." }]);
+    const rl = await t({ ok: false, code: "RATE_LIMITED", retryAfterSeconds: 42 });
+    expect(rl.r.status).toBe(429);
+    expect(rl.r.headers.get("Retry-After")).toBe("42");
+    const sf = await t({ ok: false, code: "OTP_SEND_FAILED" });
+    expect(sf.r.status).toBe(409);
+    expect(sf.j.message).toBe("We could not send the code. Try again later.");
+    expect((await t({ ok: false, code: "NOT_AVAILABLE" })).r.status).toBe(404);
+  });
+  it("401 without a session (the command is not called); body problems are 415, 413 and 400; a thrown error is a generic 500 with no number in it", async () => {
+    const { h, phoneRequest } = setup();
+    expect((await h.phoneRequest(post("request", { phone: "03451112223" }, { authorization: "Bearer nope" }))).status).toBe(401);
+    expect((await h.phoneRequest(post("request", {}, { "content-type": "text/plain" }))).status).toBe(415);
+    expect((await h.phoneRequest(post("request", { phone: "0".repeat(9000) }))).status).toBe(413);
+    expect((await h.phoneRequest(post("request", "{not json"))).status).toBe(400);
+    expect(phoneRequest).not.toHaveBeenCalled();
+    const r = await setup({ phoneRequest: async () => { throw new Error("send failed to +923451112223"); } }).h.phoneRequest(post("request", { phone: "03451112223" }));
+    expect(r.status).toBe(500);
+    expect(await r.text()).not.toMatch(/923451112223|send failed/);
+  });
+  it("shares the 5 per minute per patient counter of the profile writes: the 6th is a 429", async () => {
+    const { h, phoneRequest } = setup();
+    for (let i = 0; i < 5; i++) expect((await h.phoneRequest(post("request", { phone: "03451112223" }))).status).toBe(200);
+    expect((await h.phoneRequest(post("request", { phone: "03451112223" }))).status).toBe(429);
+    expect(phoneRequest).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("POST /api/patient/profile/phone/verify (C-5)", () => {
+  it("200 returns the profile read AFTER the change; the command gets the session patient, the session id and only the code", async () => {
+    const { h, phoneVerify, getPatientProfile } = setup();
+    const r = await h.phoneVerify(post("verify", { code: "123456", patientId: "patient-2", phone: "03000000000" }));
+    expect(r.status).toBe(200);
+    expect((await r.json()).data).toEqual(PROFILE);
+    expect(phoneVerify).toHaveBeenCalledWith({ patientId: "patient-1", patientSessionId: "s-1", code: "123456", correlationId: "corr-1", ipAddress: expect.any(String), userAgent: null });
+    expect(getPatientProfile.mock.calls[0]![2]).toBe("patient-1");
+  });
+  it("maps the refusals: a wrong code is 400 on field code, an unusable code is a fixed 409, not eligible is 404", async () => {
+    const t = async (result: unknown) => { const r = await setup({ phoneVerify: async () => result }).h.phoneVerify(post("verify", { code: "000000" })); return { r, j: await r.json() }; };
+    const bad = await t({ ok: false, code: "INVALID_CODE" });
+    expect(bad.r.status).toBe(400);
+    expect(bad.j.errors).toEqual([{ field: "code", message: "The code is not correct." }]);
+    const gone = await t({ ok: false, code: "CODE_UNAVAILABLE" });
+    expect(gone.r.status).toBe(409);
+    expect(gone.j.message).toBe("This code can no longer be used. Request a new code.");
+    expect((await t({ ok: false, code: "NOT_AVAILABLE" })).r.status).toBe(404);
+  });
+  it("401 without a session; a thrown error is a generic 500 that does not echo the code", async () => {
+    const { h, phoneVerify } = setup();
+    expect((await h.phoneVerify(post("verify", { code: "123456" }, { authorization: "Bearer nope" }))).status).toBe(401);
+    expect(phoneVerify).not.toHaveBeenCalled();
+    const r = await setup({ phoneVerify: async () => { throw new Error("bad code 123456"); } }).h.phoneVerify(post("verify", { code: "123456" }));
+    expect(r.status).toBe(500);
+    expect(await r.text()).not.toContain("123456");
   });
 });
 

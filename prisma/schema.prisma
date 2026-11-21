@@ -52,8 +52,10 @@ model Hospital {
   medicationOrderLines MedicationOrderLine[]
   hospitalDepartments HospitalDepartment[]
   opdAppointments  OPDAppointment[]
+  doctorSchedules  DoctorSchedule[]
 
   @@index([districtId])
+  assistedRecoveries PatientAssistedRecovery[]
 }
 
 // ---------- Global access ----------
@@ -84,8 +86,11 @@ model GlobalUser {
   prescribedOrders    MedicationOrder[]   @relation("OrderPrescriber")
   appointmentsCreated OPDAppointment[]    @relation("AppointmentCreatedBy")
   appointmentsUpdated OPDAppointment[]    @relation("AppointmentUpdatedBy")
+  schedulesCreated    DoctorSchedule[]    @relation("ScheduleCreatedBy")
+  schedulesUpdated    DoctorSchedule[]    @relation("ScheduleUpdatedBy")
   oneTimeCodes       OneTimeCodeChallenge[]
   notifications      Notification[]
+  assistedRecoveriesIssued PatientAssistedRecovery[]
 }
 
 model UserCredential {
@@ -200,6 +205,7 @@ model StaffDeployment {
   supervisor StaffDeployment? @relation("DeploymentSupervisor", fields: [hospitalId, supervisorDeploymentId], references: [hospitalId, staffDeploymentId], onDelete: Restrict)
   supervisees StaffDeployment[] @relation("DeploymentSupervisor")
   appointments OPDAppointment[]
+  schedules    DoctorSchedule[]
 
   @@unique([hospitalId, staffDeploymentId])
   @@index([userId, hospitalId])
@@ -311,6 +317,7 @@ model Patient {
   credential   PatientCredential?
   otps         PatientOtpVerification[]
   authTokens   PatientAuthToken[]
+  assistedRecoveries PatientAssistedRecovery[]
   sessions     PatientSession[]
   auditEvents   AuditEvent[]
   oneTimeCodes  OneTimeCodeChallenge[]
@@ -363,7 +370,7 @@ model PatientOtpVerification {
   phoneEncrypted           Bytes // destination, encrypted (the report's `phone`)
   phoneLookupHash          Bytes // keyed hash, used to count sends per phone
   otpHash                  Bytes // HMAC bound to this row; the code itself is never stored
-  purpose                  String    @db.VarChar(20) // REGISTRATION | LOGIN | FORGOT_PASSWORD (CHECK in SQL)
+  purpose                  String    @db.VarChar(20) // REGISTRATION | LOGIN | FORGOT_PASSWORD | PHONE_CHANGE (CHECK in SQL; C-5)
   attempts                 Int       @default(0) @db.SmallInt
   expiresAt                DateTime  @db.Timestamptz(6)
   isUsed                   Boolean   @default(false)
@@ -380,7 +387,8 @@ model PatientOtpVerification {
 model PatientAuthToken {
   patientAuthTokenId       String    @id @default(uuid()) @db.Uuid
   patientId                String    @db.Uuid
-  patientOtpVerificationId String    @db.Uuid
+  patientOtpVerificationId String?   @db.Uuid
+  patientAssistedRecoveryId String?  @db.Uuid // C-4: set instead of the OTP id for a staff-issued recovery (CHECK: exactly one)
   purpose                  String    @db.VarChar(20) // SETUP_PASSWORD | RESET_PASSWORD (CHECK in SQL)
   tokenHash                Bytes     @unique // SHA-256 of a random 32-byte token; the token itself is never stored
   expiresAt                DateTime  @db.Timestamptz(6)
@@ -388,9 +396,31 @@ model PatientAuthToken {
   createdAt                DateTime  @default(now()) @db.Timestamptz(6)
 
   patient Patient                @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
-  otp     PatientOtpVerification @relation(fields: [patientOtpVerificationId], references: [patientOtpVerificationId], onDelete: Restrict)
+  otp     PatientOtpVerification? @relation(fields: [patientOtpVerificationId], references: [patientOtpVerificationId], onDelete: Restrict)
+  assistedRecovery PatientAssistedRecovery? @relation(fields: [patientAssistedRecoveryId], references: [patientAssistedRecoveryId], onDelete: Restrict)
 
   @@index([patientId, purpose])
+}
+
+model PatientAssistedRecovery {
+  patientAssistedRecoveryId String    @id @default(uuid()) @db.Uuid
+  patientId                 String    @db.Uuid
+  hospitalId                String    @db.Uuid
+  issuedByUserId            String    @db.Uuid
+  reasonCode                String    @db.VarChar(30) // PHONE_LOST | PHONE_CHANGED | PHONE_NOT_RECEIVING | OTHER (CHECK in SQL)
+  codeHash                  Bytes // keyed HMAC bound to this row; the code itself is never stored
+  attempts                  Int       @default(0) @db.SmallInt
+  expiresAt                 DateTime  @db.Timestamptz(6)
+  usedAt                    DateTime? @db.Timestamptz(6)
+  invalidatedAt             DateTime? @db.Timestamptz(6)
+  createdAt                 DateTime  @default(now()) @db.Timestamptz(6)
+
+  patient    Patient            @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  hospital   Hospital           @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  issuedBy   GlobalUser         @relation(fields: [issuedByUserId], references: [userId], onDelete: Restrict)
+  authTokens PatientAuthToken[]
+
+  @@index([patientId, createdAt])
 }
 
 model PatientSession {
@@ -477,6 +507,7 @@ model HospitalDepartment {
   hospital   Hospital           @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
   template   DepartmentTemplate @relation(fields: [departmentTemplateId], references: [departmentTemplateId], onDelete: Restrict)
   appointments OPDAppointment[]
+  schedules    DoctorSchedule[]
   encounters   Encounter[]
 
   @@unique([hospitalId, departmentTemplateId])
@@ -514,6 +545,37 @@ model OPDAppointment {
   @@unique([hospitalId, idempotencyKey])
   @@unique([hospitalId, opdAppointmentId])
   @@index([patientId, scheduledStartAt])
+}
+
+// ---------- C-6 (D-79, PROPOSED): doctor OPD schedule (M06) ----------
+
+// M06. Tenant data. One row = one weekly session (a doctor, a weekday, a start and an end time) valid between effectiveFrom and effectiveTo.
+// Field names are the Data Dictionary's. startTime and endTime are the hospital's LOCAL clock time (offset: OPD_UTC_OFFSET_MINUTES, D-79).
+// The CHECK constraints are in the checks migration.
+model DoctorSchedule {
+  doctorScheduleId     String    @id @default(uuid()) @db.Uuid
+  hospitalId           String    @db.Uuid
+  staffDeploymentId    String    @db.Uuid
+  hospitalDepartmentId String    @db.Uuid
+  scheduleType         String    @db.VarChar(20) // OPD | OT | ON_CALL | OTHER (CHECK in SQL); only OPD makes bookable slots
+  dayOfWeek            Int       @db.SmallInt // 1 = Monday .. 7 = Sunday (CHECK in SQL)
+  startTime            DateTime  @db.Time(6)
+  endTime              DateTime  @db.Time(6)
+  effectiveFrom        DateTime  @db.Date
+  effectiveTo          DateTime? @db.Date
+  scheduleVersion      Int
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+  createdByUserId      String?   @db.Uuid
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+  updatedByUserId      String?   @db.Uuid
+
+  hospital   Hospital            @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  deployment StaffDeployment     @relation(fields: [hospitalId, staffDeploymentId], references: [hospitalId, staffDeploymentId], onDelete: Restrict)
+  department HospitalDepartment  @relation(fields: [hospitalId, hospitalDepartmentId], references: [hospitalId, hospitalDepartmentId], onDelete: Restrict)
+  createdBy  GlobalUser?         @relation("ScheduleCreatedBy", fields: [createdByUserId], references: [userId], onDelete: Restrict)
+  updatedBy  GlobalUser?         @relation("ScheduleUpdatedBy", fields: [updatedByUserId], references: [userId], onDelete: Restrict)
+
+  @@index([staffDeploymentId, dayOfWeek])
 }
 
 // ---------- PD-6 (D-62, D-73): minimal tables behind the patient's records and prescriptions ----------

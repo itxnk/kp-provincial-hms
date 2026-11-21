@@ -17,7 +17,7 @@ export interface ResendRegistrationOtpInput {
 /** Same answer whether or not a pending registration exists, and whether or not a code was really sent (report 3.1). */
 export type ResendRegistrationOtpResult =
   | { ok: true; otpValidSeconds: number; resendCooldownSeconds: number }
-  | { ok: false; code: "INVALID_INPUT" | "RATE_LIMITED" | "OTP_SEND_FAILED" };
+  | { ok: false; code: "INVALID_INPUT" | "RATE_LIMITED" };
 
 /**
  * POST /otp/resend for a registration. Only a PENDING patient without a password gets a new code, and ONLY at the phone on file: the caller cannot
@@ -66,6 +66,8 @@ export async function resendRegistrationOtp(deps: ResendRegistrationOtpDeps, inp
     return { patientId: patient.patientId, message: issued.message };
   });
 
-  if (toSend && !(await deliverOtp(deps, toSend.message, toSend.patientId, input.correlationId))) return { ok: false, code: "OTP_SEND_FAILED" };
+  // A delivery failure is audited and logged inside deliverOtp but NEVER shown: an error that appears only when an account matched would tell the caller
+  // the account exists (report 3.1, 3.7, 3.8). The caller always gets the same answer.
+  if (toSend) await deliverOtp(deps, toSend.message, toSend.patientId, input.correlationId);
   return answer;
 }

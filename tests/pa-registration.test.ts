@@ -313,6 +313,15 @@ describe("registerPatient", () => {
 });
 
 describe("resendRegistrationOtp", () => {
+  it("a failed delivery gets the same answer as an unknown CNIC (a delivery error must not reveal a pending registration)", async () => {
+    const p = await registered();
+    clock = new Date(clock.getTime() + 61_000);
+    failSend = true;
+    const failed = await resend(p.cnic);
+    const unknown = await resend(cnicNo());
+    expect(failed.ok).toBe(true);
+    expect(failed).toEqual(unknown);
+  });
   it("holds the 60 s cooldown and the 3-per-hour limit in the database, sends only to the phone on file, and spends the older code", async () => {
     const p = await registered();
     expect(sentTo(p.phone)).toBe(1);

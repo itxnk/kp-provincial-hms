@@ -18,7 +18,7 @@ export interface RequestPatientLoginOtpInput {
 /** Same answer whether or not an account exists, is active, or a code was really sent (report 3.1, 3.7). */
 export type RequestPatientLoginOtpResult =
   | { ok: true; otpValidSeconds: number; resendCooldownSeconds: number }
-  | { ok: false; code: "INVALID_INPUT" | "RATE_LIMITED" | "OTP_SEND_FAILED" };
+  | { ok: false; code: "INVALID_INPUT" | "RATE_LIMITED" };
 
 /**
  * Report 3.7 option 2, step 1: the patient enters the CNIC; a LOGIN code goes ONLY to the phone already on file for an ACTIVE patient with a credential
@@ -67,6 +67,8 @@ export async function requestPatientLoginOtp(deps: RequestPatientLoginOtpDeps, i
     return { patientId: patient.patientId, message: issued.message };
   });
 
-  if (toSend && !(await deliverOtp(deps, toSend.message, toSend.patientId, input.correlationId))) return { ok: false, code: "OTP_SEND_FAILED" };
+  // A delivery failure is audited and logged inside deliverOtp but NEVER shown: an error that appears only when an account matched would tell the caller
+  // the account exists (report 3.1, 3.7, 3.8). The caller always gets the same answer.
+  if (toSend) await deliverOtp(deps, toSend.message, toSend.patientId, input.correlationId);
   return answer;
 }

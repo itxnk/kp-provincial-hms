@@ -352,6 +352,16 @@ describe("OTP login (report 3.7 option 2)", () => {
     expect(o.verifiedAt).not.toBeNull();
     expect((await cred(p.patientId)).lastLoginAt).not.toBeNull();
   });
+  it("a failing SMS provider gets the same answer as an unknown CNIC (a delivery error must not reveal an account)", async () => {
+    const p = await active();
+    const broken: PatientOtpSender = { send: async () => { throw new Error("provider down"); } };
+    const failed = await requestPatientLoginOtp({ ...deps(), sender: broken }, { cnic: p.cnic, correlationId: id() });
+    const unknown = await reqOtp(cnicNo());
+    expect(failed.ok).toBe(true);
+    expect(failed).toEqual(unknown);
+    expect(await auditReasons("patient.otp.delivery", p.patientId)).toEqual(["FAILURE:DELIVERY_FAILED"]);
+  });
+
   it("the request answers identically for unknown, pending, disabled and never-registered CNICs and sends nothing to them", async () => {
     const a = await active();
     const pend = await pending();

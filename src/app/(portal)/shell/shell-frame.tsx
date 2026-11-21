@@ -15,6 +15,10 @@ const ICONS: Record<string, string> = {
   lock: "M5 9h10v8H5zM7 9V6.5a3 3 0 0 1 6 0V9",
   building: "M4 17V4h8v13M12 9h4v8M2.5 17h15M7 7.5h2M7 10.5h2M7 13.5h2",
   grid: "M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z",
+  userplus: "M7.5 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 17c0-3 2.5-5 5.5-5S13 14 13 17M16 6v5M13.5 8.5h5",
+  calendar: "M3.5 5h13v12h-13zM3.5 8.5h13M7 3v3M13 3v3",
+  activity: "M2 10h3.5l2-5 4 10 2-5H18",
+  cross: "M8 3h4v5h5v4h-5v5H8v-5H3V8h5z",
 };
 function NavIcon({ name }: { name?: string }) {
   return (
@@ -30,7 +34,7 @@ function Brand() {
       <span className="brand-mark" aria-hidden="true">
         <svg width="18" height="18" viewBox="0 0 20 20"><path d="M8 3h4v5h5v4h-5v5H8v-5H3V8h5z" fill="currentColor" /></svg>
       </span>
-      <span className="brand-text">KP HMS<small>Provincial</small></span>
+      <span className="brand-text">KP HMS<small>Staff Portal</small></span>
     </Link>
   );
 }
@@ -107,6 +111,10 @@ export function ShellFrame({
             </section>
           ))}
         </nav>
+        <div className="sidebar-foot">
+          <strong><span className="live-dot" aria-hidden="true" />Secure session</strong>
+          <p>Every action is checked on the server and recorded in the audit trail.</p>
+        </div>
       </aside>
       <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />
 
@@ -125,9 +133,15 @@ export function ShellFrame({
             </svg>
           </button>
 
+          <div className="top-date" suppressHydrationWarning>
+            <small>{new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "Asia/Karachi" }).format(new Date())}</small>
+            <strong>{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Karachi" }).format(new Date())}</strong>
+          </div>
+
           {hasWorkspaces && (
             <details className="ws" ref={wsRef}>
               <summary className="ws-btn">
+                <span className="ws-btn-ico"><NavIcon name="building" /></span>
                 <span className="ws-label">{currentWorkspaceLabel(pathname, workspaces)}</span>
                 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                   <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
