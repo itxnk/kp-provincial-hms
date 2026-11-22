@@ -1,4 +1,5 @@
 // Pure helpers for the staff "clinic times" screens: reading the weekly form, and showing a timetable. No React, no database.
+import { compareCodeUnits } from "@/shared/compare";
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 export const SESSIONS_PER_DAY = 2;
 export interface FormSession { dayOfWeek: number; startTime: string; endTime: string }
@@ -38,7 +39,7 @@ export function currentTimetable<T extends TimetableRow>(rows: readonly T[], tod
   if (now.length > 0) return now;
   const future = rows.filter((r) => r.effectiveFrom > today);
   if (future.length === 0) return [];
-  const first = future.map((r) => r.effectiveFrom).sort()[0]!;
+  const first = future.map((r) => r.effectiveFrom).sort(compareCodeUnits)[0]!;
   return future.filter((r) => r.effectiveFrom === first);
 }
 

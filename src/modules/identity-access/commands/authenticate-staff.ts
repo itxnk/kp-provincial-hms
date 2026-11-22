@@ -9,6 +9,8 @@ import type { LoginPolicy } from "../domain/login-policy";
 import type { PasswordHasher } from "../domain/password-hasher";
 import { normalizeCnic, staffIdentityLookupHash } from "../domain/staff-identity";
 import type { StaffIdentityKeys } from "../domain/staff-identity";
+import { issueMfaChallengeToken } from "../domain/mfa-challenge-token";
+import { findMfaFactor } from "../repository/mfa-repository";
 import { findStaffCredentialByIdentityHash, markLoggedIn, setAttemptState } from "../repository/staff-auth-repository";
 import type { StaffCredentialRow } from "../repository/staff-auth-repository";
 
@@ -27,6 +29,11 @@ export interface AuthenticateStaffDeps {
   limiter?: RateLimiter;
   /** Attempts per client key inside the window. Defaults to a labelled dev placeholder, not an approved value. */
   clientLimit?: { max: number; windowSeconds: number };
+  /**
+   * C-8 (D-85): when given, a correct password for an account with `mfaRequired` returns MFA_REQUIRED and a short-lived challenge token (the second step is
+   * `verifyStaffMfa` or the enrolment commands) instead of being refused. Without it the old rule holds: such accounts cannot sign in (D-27).
+   */
+  mfa?: { sessionSecret: string; challengeSeconds?: number };
   now?: () => Date;
 }
 export interface AuthenticateStaffInput {
@@ -46,7 +53,9 @@ export interface AuthenticateStaffInput {
  */
 export type AuthenticateStaffResult =
   | { ok: true; userId: string; sessionVersion: bigint }
-  | { ok: false; code: "INVALID_INPUT" | "AUTHENTICATION_FAILED" | "PASSWORD_CHANGE_REQUIRED" };
+  | { ok: false; code: "INVALID_INPUT" | "AUTHENTICATION_FAILED" | "PASSWORD_CHANGE_REQUIRED" }
+  /** Returned only after the CORRECT password (so it reveals nothing to someone without it). No session yet: `mode` says which second step comes next. */
+  | { ok: false; code: "MFA_REQUIRED"; mode: "verify" | "enrol"; challengeToken: string };
 
 /** Technical guard against huge inputs being hashed. Not a password policy. */
 const MAX_PASSWORD_LENGTH = 1024;
@@ -160,7 +169,12 @@ export async function authenticateStaff(deps: AuthenticateStaffDeps, input: Auth
 
     // Correct password: clear the counter (even if MFA then blocks sign-in).
     await setAttemptState(tx, row.userCredentialId, 0, null);
-    if (row.mfaRequired) return deny("MFA_REQUIRED_UNAVAILABLE", row.userId); // D-27: no MFA slice yet
+    if (row.mfaRequired) {
+      if (!deps.mfa) return deny("MFA_REQUIRED_UNAVAILABLE", row.userId); // D-27: the caller did not turn the second step on
+      const factor = await findMfaFactor(tx, row.userId);
+      const challengeToken = issueMfaChallengeToken({ userId: row.userId, sessionVersion: BigInt(row.sessionVersion) }, deps.mfa.sessionSecret, now, deps.mfa.challengeSeconds);
+      return deny("MFA_CHALLENGE_ISSUED", row.userId, undefined, { ok: false, code: "MFA_REQUIRED", mode: factor?.status === "ACTIVE" ? "verify" : "enrol", challengeToken });
+    }
 
     await markLoggedIn(tx, row.userId, now);
     const sessionVersion = BigInt(row.sessionVersion);

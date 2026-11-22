@@ -417,6 +417,16 @@ describe('the two M03 protections, each on its own', () => {
     expect(await count('PatientIdentity')).toBe(4);
   });
 
+  it('the patient delete has its own PENDING check: a non-PENDING patient with no identity row is refused too', async () => {
+    const p = await oneOfEach();
+    // Without an identity row the identity delete has nothing to protect the patient: only the status check in the patient delete is left.
+    await admin.query(`DELETE FROM "PatientIdentity" WHERE "patientId" = $1`, [p.nullId]);
+    const removed = await runner.transaction((tx) => removePendingPatients(tx, [p.nullId]));
+    expect(removed).toBe(0);
+    expect(await count('Patient')).toBe(4);
+    expect(await count('PatientIdentity')).toBe(3);
+  });
+
   it('the delete statements do remove a PENDING patient and its identity row', async () => {
     const p = await oneOfEach();
     const removed = await runner.transaction(async (tx) => {

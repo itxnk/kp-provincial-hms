@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
 import { TEST_URL, id, resetAndMigrate, seed } from "./helpers";
+import { compareAsText } from "@/shared/compare";
 
 // Environment first: the route files read it when they build their handlers on the first request.
 process.env.DATABASE_URL = TEST_URL;
@@ -153,7 +154,7 @@ describe("API completeness (V1.1 s.11)", () => {
     for (const [r, m] of ops) expect(typeof mods[r]![m], `${m} ${PATHS[r]}`).toBe("function");
     for (const r of Object.keys(ROUTES) as RouteName[]) {
       const exported = Object.keys(mods[r]!).filter((k) => ["GET", "POST", "PUT", "PATCH", "DELETE"].includes(k));
-      expect(exported.sort(), PATHS[r]).toEqual([...METHODS[r]].sort());
+      expect(exported.sort(compareAsText), PATHS[r]).toEqual([...METHODS[r]].sort(compareAsText));
     }
   });
   it("every route is dynamic (never cached) and answers a preflight", async () => {
@@ -437,8 +438,8 @@ describe("Pagination, filtering and sorting", () => {
     const ip = newIp();
     const desc = (await get("notifications", { token: q.token, ip, query: "limit=50&sort=created_at:desc" })).json.data.map((n: { createdAt: string }) => n.createdAt);
     const asc = (await get("notifications", { token: q.token, ip, query: "limit=50&sort=created_at:asc" })).json.data.map((n: { createdAt: string }) => n.createdAt);
-    expect(desc).toEqual([...desc].sort().reverse());
-    expect(asc).toEqual([...asc].sort());
+    expect(desc).toEqual([...desc].sort(compareAsText).reverse());
+    expect(asc).toEqual([...asc].sort(compareAsText));
     expect((await get("notifications", { token: q.token, ip, query: "sort=idempotencyKey:asc" })).status).toBe(400);
     expect((await get("notifications", { token: q.token, ip, query: "sort=created_at;drop table x:asc" })).status).toBe(400);
   });

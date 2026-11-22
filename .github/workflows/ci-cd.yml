@@ -50,10 +50,13 @@ jobs:
       REDIS_URL: redis://localhost:6379
       SESSION_SECRET: ci-only-session-secret-at-least-32-characters-long
       NODE_ENV: test
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Sonar needs full history to find "new code" on a pull request
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -76,8 +79,15 @@ jobs:
       - name: Type-check
         run: npm run typecheck
 
-      - name: Run tests
-        run: npm test
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: SonarQube Cloud scan
+        # Secrets are not available to pull requests from forks; skip there instead of failing.
+        if: ${{ env.SONAR_TOKEN != '' }}
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   docker:
     name: Build & Push Docker Image

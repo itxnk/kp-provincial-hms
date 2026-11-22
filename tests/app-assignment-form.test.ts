@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { assignmentStatus, canRevoke, formatEnds, formatPakistanDate, isUuidLike, pakistanDayStart, parseAssignForm } from "../src/lib/assignment-form";
 import { NAV, workspaceNav } from "../src/app/(portal)/shell/nav";
+import { compareAsText } from "@/shared/compare";
 
 const UID = "9df40fa8-fd1b-4710-9bd2-5000d5f3f5ed";
 const fd = (o: Record<string, string>) => ({ get: (k: string) => (k in o ? o[k] : null) });
@@ -42,9 +43,9 @@ describe("parseAssignForm", () => {
   it("rejects a last day before the first day, bad dates, a bad user id, scope and role code", () => {
     const r = parseAssignForm(fd({ userId: "nope", roleCode: "x", scopeType: "GALAXY", validFrom: "2026-11-15", validTo: "2026-11-10" }));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(Object.keys(r.fieldErrors).sort()).toEqual(["roleCode", "scopeType", "userId", "validTo"]);
+    if (!r.ok) expect(Object.keys(r.fieldErrors).sort(compareAsText)).toEqual(["roleCode", "scopeType", "userId", "validTo"]);
     const bad = parseAssignForm(fd({ ...base, validFrom: "2026-02-31", validTo: "soon" }));
-    if (!bad.ok) expect(Object.keys(bad.fieldErrors).sort()).toEqual(["validFrom", "validTo"]);
+    if (!bad.ok) expect(Object.keys(bad.fieldErrors).sort(compareAsText)).toEqual(["validFrom", "validTo"]);
     else throw new Error("expected failure");
   });
   it("passes a reason code through for the command to validate", () => {

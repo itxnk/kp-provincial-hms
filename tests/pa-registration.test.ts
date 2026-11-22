@@ -26,6 +26,7 @@ import {
 import { DEV_PATIENT_PROTECTION_KEYS, createPendingPatient, patientIdentityLookupHash, protectPatientCnic, protectPatientPhone } from "../src/modules/patient-identity";
 import { createMemoryRateLimiter } from "../src/shared/rate-limit";
 import type { SqlDb, TxRunner } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const KEYS = DEV_PATIENT_PROTECTION_KEYS;
 const POLICY = { ...DEV_PATIENT_AUTH_POLICY };
@@ -274,7 +275,7 @@ describe("registerPatient", () => {
 
   it("registration itself never creates an authenticated session and returns no token", async () => {
     const r = await register();
-    expect(Object.keys(r).sort()).toEqual(["ok", "otpValidSeconds", "resendCooldownSeconds"]);
+    expect(Object.keys(r).sort(compareAsText)).toEqual(["ok", "otpValidSeconds", "resendCooldownSeconds"]);
     expect(Number((await one<{ n: string }>(`SELECT count(*) AS n FROM "PatientSession"`)).n)).toBe(0);
   });
 

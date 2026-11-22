@@ -27,8 +27,12 @@ function givenSecret(req: Request): string | null {
   const direct = req.headers.get("x-cron-secret");
   if (direct) return direct.trim();
   const auth = req.headers.get("authorization");
-  const m = auth ? /^Bearer\s+(.+)$/i.exec(auth.trim()) : null;
-  return m ? m[1]!.trim() : null;
+  if (!auth) return null;
+  // "Bearer" (any case), at least one whitespace character, then the secret. Plain string steps, no regular expression on header input.
+  const t = auth.trim();
+  if (t.length < 8 || t.slice(0, 6).toLowerCase() !== "bearer" || !/\s/.test(t.charAt(6))) return null;
+  const secret = t.slice(7).trim();
+  return secret === "" ? null : secret;
 }
 
 export function createCleanupHandler(deps: CleanupHandlerDeps) {

@@ -6,6 +6,7 @@ import { TEST_URL, id, resetAndMigrate } from "./helpers";
 import { NOTIFICATION_IN_APP_CREATED, createInAppNotification, listOwnNotifications, markAllNotificationsRead, markNotificationRead } from "../src/modules/integrations-outbox";
 import type { RequestContext } from "../src/shared/request-context";
 import type { SqlDb, TxRunner } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-11-16T12:00:00.000Z");
 const LATER = new Date("2026-11-16T13:00:00.000Z");
@@ -148,7 +149,7 @@ describe("listOwnNotifications (API-12)", () => {
     await add(b, "2026-11-13T08:00:00Z", { marker: "OTHER-PATIENTS-MARKER" });
     const r = await list(a);
     expect(r.total).toBe(2);
-    expect(r.items.map((i) => i.notificationId).sort()).toEqual([...mine].sort());
+    expect(r.items.map((i) => i.notificationId).sort(compareAsText)).toEqual([...mine].sort(compareAsText));
     expect(JSON.stringify(r)).not.toContain("OTHER-PATIENTS-MARKER");
     expect(JSON.stringify(r)).not.toContain(b);
     expect(JSON.stringify(r)).not.toContain(a);

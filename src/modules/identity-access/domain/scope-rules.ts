@@ -1,5 +1,6 @@
 // Pure authorization rules: no database, no framework (D-32).
 import type { ScopeRef } from "@/shared/authorization";
+import { compareCodeUnits } from "@/shared/compare";
 
 /** One role grant that applies to a user through one ACTIVE, in-date assignment. */
 export interface GrantRow {
@@ -66,5 +67,5 @@ export function allowedPermissionCodes(
   for (const [code, list] of byCode) {
     if (decide(list, requested, requestedHospitalDistrictId) === "ALLOW") allowed.push(code);
   }
-  return allowed.sort();
+  return allowed.sort(compareCodeUnits);
 }

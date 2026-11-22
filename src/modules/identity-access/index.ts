@@ -164,3 +164,12 @@ export { createSimulatedPatientNoticeSender } from "./infra/simulated-patient-no
 
 // C-7: real SMS / email delivery, chosen by environment (simulated senders stay the default).
 export { createPatientOtpSender, createPatientNoticeSender, createResetCodeSender } from "./infra/delivery";
+
+// C-8 (D-85, PROPOSED): staff MFA (TOTP).
+export { beginStaffMfaEnrolment, confirmStaffMfaEnrolment, verifyStaffMfa, devStaffMfaCode, DEV_CLIENT_MFA_LIMIT } from "./commands/staff-mfa";
+export type { StaffMfaDeps, StaffMfaInput, StaffMfaFailure, BeginEnrolmentResult, ConfirmEnrolmentResult, VerifyMfaResult } from "./commands/staff-mfa";
+export { resetStaffMfa } from "./commands/reset-staff-mfa";
+export type { ResetStaffMfaDeps } from "./commands/reset-staff-mfa";
+export { loadStaffMfaKeys, DEV_STAFF_MFA_KEYS } from "./domain/staff-mfa-keys";
+export type { StaffMfaKeys } from "./domain/staff-mfa-keys";
+export { MFA_CHALLENGE_SECONDS, verifyMfaChallengeToken } from "./domain/mfa-challenge-token";

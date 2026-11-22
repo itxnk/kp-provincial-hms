@@ -2,11 +2,23 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
+import { compareCodeUnits } from "@/shared/compare";
 import "dotenv/config";
 
 export const TEST_URL =
   process.env.TEST_DATABASE_URL ??
   "postgresql://kp:kp_dev_password@localhost:5432/kp_hms_test?schema=public";
+
+/**
+ * The migration folders in the order they must run: by folder name (a UTC timestamp prefix), compared by code unit so the order never depends on
+ * the machine's language. Files and hidden entries are ignored.
+ */
+export function listMigrationFolders(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort(compareCodeUnits);
+}
 
 /** Drop everything and re-apply every migration in order: proves migrate-from-empty works. */
 export async function resetAndMigrate(): Promise<Client> {
@@ -14,10 +26,7 @@ export async function resetAndMigrate(): Promise<Client> {
   await db.connect();
   await db.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   const dir = join(process.cwd(), "prisma", "migrations");
-  const folders = readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name)
-    .sort();
+  const folders = listMigrationFolders(dir);
   for (const f of folders) await db.query(readFileSync(join(dir, f, "migration.sql"), "utf8"));
   return db;
 }

@@ -7,6 +7,7 @@ import { createDevFileUrlSigner, getOwnRecord, listOwnRecords, type OwnRecordsQu
 import { getOwnPrescription, listOwnPrescriptions, type OwnPrescriptionsQuery } from "../src/modules/pharmacy-stores";
 import { listUserNames } from "../src/modules/identity-access";
 import type { SqlDb } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 let admin: Client;
 const sql: SqlDb = {
@@ -115,7 +116,7 @@ describe("listOwnRecords", () => {
     const text = JSON.stringify(r);
     expect(text).not.toContain(p1);
     expect(text).not.toMatch(/storageKey|records\/r1\.pdf|patientId/);
-    expect(Object.keys(r.items[0]!).sort()).toEqual(["authorUserId", "contentType", "createdAt", "hospitalId", "recordDate", "recordId", "type"]);
+    expect(Object.keys(r.items[0]!).sort(compareAsText)).toEqual(["authorUserId", "contentType", "createdAt", "hospitalId", "recordDate", "recordId", "type"]);
   });
   it("filters: type (any case), doctor, date range (from inclusive, before exclusive)", async () => {
     expect(rkeys((await listOwnRecords(sql, p1, RQ({ type: "lab_report" }))).items)).toEqual(["r3", "r1"]);
@@ -215,8 +216,8 @@ describe("getOwnPrescription", () => {
 describe("listUserNames (M01)", () => {
   it("returns id and full name only, once per user; malformed ids are dropped; empty in means empty out", async () => {
     const r = await listUserNames(sql, [doc1, doc1, doc2, "nope"]);
-    expect(r.map((u) => u.userId).sort()).toEqual([doc1, doc2].sort());
-    expect(Object.keys(r[0]!).sort()).toEqual(["fullName", "userId"]);
+    expect(r.map((u) => u.userId).sort(compareAsText)).toEqual([doc1, doc2].sort(compareAsText));
+    expect(Object.keys(r[0]!).sort(compareAsText)).toEqual(["fullName", "userId"]);
     expect(await listUserNames(sql, [])).toEqual([]);
     expect(await listUserNames(sql, ["nope"])).toEqual([]);
   });

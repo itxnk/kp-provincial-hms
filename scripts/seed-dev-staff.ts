@@ -7,7 +7,7 @@ import { PASSWORD_HASH_ALGORITHM, createArgon2Hasher, loadStaffIdentityKeys } fr
 import { encryptStaffIdentity, staffIdentityLookupHash } from "@/modules/identity-access/domain/staff-identity";
 
 const EMAIL = "staff@kp-hms.test";
-const PASSWORD = "demo-password-123";
+const PASSWORD = "demo-password-123"; // NOSONAR: synthetic development-only demo password, never used outside local seeding
 const CNIC = "1730100000001"; // synthetic; staff sign in with this CNIC (D-46)
 
 async function main() {

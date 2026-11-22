@@ -2,6 +2,7 @@
 // A booked appointment is OUTSIDE the clinic times when its start is not one of the doctor's slot starts. Only appointments still to come count
 // (BOOKED or CONFIRMED, start after now). Nothing here cancels or moves anything: it only tells people.
 import { createHash } from "node:crypto";
+import { compareCodeUnits } from "@/shared/compare";
 import type { SessionInput } from "./schedule-edit-rules";
 import { addDays, isSlotStart, localDayOf, type ScheduleSession, type SlotPolicy } from "./schedule-rules";
 
@@ -49,6 +50,6 @@ export function appointmentsLeftOutside<T extends { scheduledStartAt: string; op
  * times, the fingerprint changes and the confirmation no longer counts (the admin is warned again).
  */
 export function outsideDigest(appointmentIds: readonly string[]): string {
-  return createHash("sha256").update([...appointmentIds].sort().join(",")).digest("hex").slice(0, 16);
+  return createHash("sha256").update([...appointmentIds].sort(compareCodeUnits).join(",")).digest("hex").slice(0, 16);
 }
 export const isDigest = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{16}$/.test(v);

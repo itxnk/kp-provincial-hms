@@ -14,7 +14,7 @@ Status legend: DONE = written; RUN = typecheck and the full test suite (1202 tes
 | **C-5** | OTP on phone change (code to the new number, notice to the old one) | open item G-10 | WRITTEN 2026-11-19 (D-78), database suite not run |
 | **C-6** | Doctor and free-slot read routes so the booking form needs no pasted doctor ID | open item G-1 | DONE and RUN (2026-11-20, D-79): `DoctorSchedule`, `GET /api/patient/doctors`, `GET /api/patient/doctors/:id/slots`, booking checks the doctor's slots, booking screen uses pickers, `npm run db:seed:demo` |
 | **C-7** | Provider adapters for SMS and email behind the existing sender interfaces (real delivery needs provider credentials) | 1, 4 | DONE (2026-11-20): adapters written and tested with a fake provider; a real send needs credentials and a registered sender ID |
-| **C-8** | Staff MFA (TOTP) so privileged roles can finish login | D-27 | TODO |
+| **C-8** | Staff MFA (TOTP) so privileged roles can finish login | D-27, D-85 | DONE (2026-11-21, PROPOSED): backend, sign-in screens, admin reset, break-glass script. Needs owner approval of D-85 and a migration run |
 
 Out of scope on this stack: React Native app, NestJS backend, NADRA verification, guardian registration, real file storage for records.
 

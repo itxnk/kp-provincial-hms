@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import type { Failure } from "@/lib/patient-portal-client";
+import type { Failure, PortalResult } from "@/lib/patient-portal-client";
 import { addDaysInput, departmentOptions, doctorOptions, fmtDate, fmtDayChip, fmtTime, groupSlotsByDay, hospitalOptions, todayInput } from "@/lib/patient-portal-format";
 import type { AppointmentView, DoctorView, SlotsView } from "@/lib/patient-portal-types";
 import { PortalShell, usePortal } from "../../_portal/shell";
@@ -70,7 +70,14 @@ function Form() {
     const reason = String(form.get("reason") ?? "").trim();
     key.current ??= crypto.randomUUID();
     setBusy(true);
-    const r = await call<AppointmentView>("appointments", { method: "POST", body: { doctorId: activeDoctorId, scheduledAt: slot, ...(reason ? { reason } : {}) }, headers: { "Idempotency-Key": key.current } });
+    let r: PortalResult<AppointmentView>;
+    try {
+      r = await call<AppointmentView>("appointments", { method: "POST", body: { doctorId: activeDoctorId, scheduledAt: slot, ...(reason ? { reason } : {}) }, headers: { "Idempotency-Key": key.current } });
+    } catch {
+      // The outcome is unknown: keep the Idempotency-Key so a retry cannot book twice, and let the person press the button again.
+      setBusy(false);
+      return setFailure({ kind: "error", message: "We could not reach the server. Please try again.", status: 0 });
+    }
     setBusy(false);
     if (r.kind === "ok") { key.current = null; router.replace(`/patient/appointments/${encodeURIComponent(r.data.id)}`); return; }
     if (r.kind === "unauthenticated") return;

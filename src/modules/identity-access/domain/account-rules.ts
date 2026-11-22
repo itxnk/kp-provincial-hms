@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import { ValidationError } from "@/shared/errors";
 import { isUuid, validateReasonCode } from "./assignment-rules";
 import { normalizeCnic } from "./staff-identity";
+import { isPlausibleEmail } from "@/shared/email-format";
 
 export type AccountScope = { type: "PROVINCE" } | { type: "HOSPITAL"; hospitalId: string };
 
@@ -30,7 +31,6 @@ export interface ValidatedAccount {
 const MAX_NAME = 200;
 const MAX_EMAIL = 254;
 // A shape check only (one @, no spaces, a dot in the domain). Real ownership is proved when the invitee activates.
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const normalizeEmail = (v: string): string => v.trim().toLowerCase();
 
@@ -38,7 +38,7 @@ export function validateCreateInput(input: CreateStaffAccountInput): ValidatedAc
   const fullName = typeof input.fullName === "string" ? input.fullName.trim().replace(/\s+/g, " ") : "";
   if (!fullName || fullName.length > MAX_NAME) throw new ValidationError("Full name is required (up to 200 characters)", { field: "fullName" });
   const email = typeof input.email === "string" ? normalizeEmail(input.email) : "";
-  if (!email || email.length > MAX_EMAIL || !EMAIL.test(email)) throw new ValidationError("Email address is not valid", { field: "email" });
+  if (!email || email.length > MAX_EMAIL || !isPlausibleEmail(email)) throw new ValidationError("Email address is not valid", { field: "email" });
   const cnic = normalizeCnic(input.cnic);
   if (!cnic) throw new ValidationError("CNIC must be 13 digits", { field: "cnic" });
   const s = input.scope as { type?: string; hospitalId?: unknown } | undefined;

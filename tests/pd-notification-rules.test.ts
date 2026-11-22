@@ -15,17 +15,18 @@ import { notificationDateRange } from "../src/lib/patient-portal/notifications-h
 import { parseListQuery, RESOURCE_LISTS } from "../src/lib/patient-portal/list-query";
 import type { RequestContext } from "../src/shared/request-context";
 import type { SqlDb } from "../src/shared/sql";
+import { compareAsText } from "@/shared/compare";
 
 const PATIENT = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
 const KEY = "0b9f8e7d-6c5b-4a39-8271-605f4e3d2c1b";
 
 describe("template catalogue (G-5)", () => {
-  it("the synthetic template has no wording; the three real templates carry provisional wording (G-5)", () => {
-    expect(Object.keys(NOTIFICATION_TEMPLATES)).toEqual(["SYNTHETIC_NOTICE", "APPOINTMENT_BOOKED", "APPOINTMENT_CANCELLED", "PHONE_NUMBER_CHANGED"]);
+  it("the synthetic template has no wording; the five real templates carry provisional wording (G-5)", () => {
+    expect(Object.keys(NOTIFICATION_TEMPLATES)).toEqual(["SYNTHETIC_NOTICE", "APPOINTMENT_BOOKED", "APPOINTMENT_CANCELLED", "PHONE_NUMBER_CHANGED", "RECORD_RELEASED", "PRESCRIPTION_ISSUED"]);
     expect(NOTIFICATION_TEMPLATES.SYNTHETIC_NOTICE!.wording).toBeNull();
     expect(renderNotification("SYNTHETIC_NOTICE", { noticeRef: "A1" })).toEqual({ title: null, body: null });
     expect(renderNotification("NOT_IN_THE_CATALOGUE", {})).toEqual({ title: null, body: null });
-    for (const c of ["APPOINTMENT_BOOKED", "APPOINTMENT_CANCELLED", "PHONE_NUMBER_CHANGED"]) {
+    for (const c of ["APPOINTMENT_BOOKED", "APPOINTMENT_CANCELLED", "PHONE_NUMBER_CHANGED", "RECORD_RELEASED", "PRESCRIPTION_ISSUED"]) {
       const w = NOTIFICATION_TEMPLATES[c]!.wording;
       expect(w).not.toBeNull();
       // provisional wording holds no placeholders and no digits, so it can never carry a phone number, CNIC, date or id
@@ -119,7 +120,7 @@ describe("createInAppNotification (internal API)", () => {
     const r = await createInAppNotification(tx, ctx, { patientId: "not-a-uuid", templateCode: "NOPE", payload: { x: 1 }, idempotencyKey: "bad" });
     expect(r.ok).toBe(false);
     // The payload key `x` is not reported: with no such template there is no key list to check it against.
-    if (!r.ok && r.code === "VALIDATION") expect(r.errors.map((e) => e.field).sort()).toEqual(["idempotencyKey", "patientId", "templateCode"]);
+    if (!r.ok && r.code === "VALIDATION") expect(r.errors.map((e) => e.field).sort(compareAsText)).toEqual(["idempotencyKey", "patientId", "templateCode"]);
     expect(calls).toHaveLength(0);
   });
   it("writes the notification, then the audit event, then the outbox event, in that order, and returns created", async () => {

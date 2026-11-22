@@ -37,6 +37,13 @@ interface Row {
   readAt?: string | null;
 }
 const T = "2026-11-16T10:00:00Z";
+/** What the database really holds for a patient's notifications (so a test proves the stored row, not only that the insert did not throw). */
+const rowsFor = async (patientId: string) =>
+  (await db.query(`SELECT "templateCode","status","payload","readAt","recipientUserId","patientId" FROM "Notification" WHERE "patientId" = $1`, [patientId])).rows as {
+    templateCode: string; status: string; payload: unknown; readAt: Date | null; recipientUserId: string | null; patientId: string | null;
+  }[];
+const rowsForStaff = async (userId: string) =>
+  (await db.query(`SELECT "recipientUserId","patientId" FROM "Notification" WHERE "recipientUserId" = $1`, [userId])).rows as { recipientUserId: string | null; patientId: string | null }[];
 /** A valid IN_APP row for `patientId`, with any column overridden. */
 const insert = (patientId: string | null, o: Row = {}) =>
   db.query(
@@ -103,8 +110,13 @@ describe("ck_notification_channel and ck_notification_status (Data Dictionary li
 
 describe("ck_notification_one_recipient (PROPOSED, D-70)", () => {
   it("a staff-only row and a patient-only row are fine", async () => {
-    await insert(null, { patientId: null, recipientUserId: await staff() });
-    await insert(await patient());
+    const staffId = await staff();
+    const patientId = await patient();
+    await insert(null, { patientId: null, recipientUserId: staffId });
+    await insert(patientId);
+    // The staff-only row names only the staff user; the patient-only row names only the patient.
+    expect(await rowsForStaff(staffId)).toEqual([{ recipientUserId: staffId, patientId: null }]);
+    expect(await rowsFor(patientId)).toMatchObject([{ recipientUserId: null, patientId }]);
   });
   it("a row with no recipient is refused", async () => {
     await rejects(insert(null, { patientId: null }), "ck_notification_one_recipient");
@@ -116,7 +128,11 @@ describe("ck_notification_one_recipient (PROPOSED, D-70)", () => {
 
 describe("ck_notification_read_in_app (PROPOSED, D-70)", () => {
   it("an IN_APP row may be read", async () => {
-    await insert(await patient(), { readAt: T });
+    const patientId = await patient();
+    await insert(patientId, { readAt: T });
+    const rows = await rowsFor(patientId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.readAt?.toISOString()).toBe("2026-11-16T10:00:00.000Z");
   });
   it("a read time on any other channel is refused", async () => {
     const p = await patient();
@@ -141,6 +157,9 @@ describe("ck_notification_sent_at and ck_notification_delivered_at (PROPOSED, D-
   it("PENDING, QUEUED, FAILED and EXPIRED need neither", async () => {
     const p = await patient();
     for (const s of ["PENDING", "QUEUED", "FAILED", "EXPIRED"]) await insert(p, { status: s, sentAt: null });
+    const statuses = (await rowsFor(p)).map((r) => r.status);
+    expect(statuses).toHaveLength(4);
+    expect(statuses).toEqual(expect.arrayContaining(["PENDING", "QUEUED", "FAILED", "EXPIRED"]));
   });
 });
 
@@ -148,12 +167,18 @@ describe("ck_notification_template_code and ck_notification_payload_object (PROP
   it("a template code is 3 to 60 upper-case letters, digits and underscores, starting with a letter", async () => {
     const p = await patient();
     for (const t of ["SYNTHETIC_NOTICE", "ABC", "A1_B2"]) await insert(p, { templateCode: t });
+    const stored = (await rowsFor(p)).map((r) => r.templateCode);
+    expect(stored).toHaveLength(3); // the refused codes below add nothing
+    expect(stored).toEqual(expect.arrayContaining(["SYNTHETIC_NOTICE", "ABC", "A1_B2"]));
     for (const t of ["AB", "synthetic_notice", "AB CD", "1ABC", "_ABC", "ABC-DEF", ""]) await rejects(insert(p, { templateCode: t }), "ck_notification_template_code");
   });
   it("the payload must be a JSON object: a string, number, array, boolean or null is refused", async () => {
     const p = await patient();
     await insert(p, { payload: "{}" });
     await insert(p, { payload: '{"noticeRef":"REF-1"}' });
+    const payloads = (await rowsFor(p)).map((r) => r.payload);
+    expect(payloads).toHaveLength(2);
+    expect(payloads).toEqual(expect.arrayContaining([{}, { noticeRef: "REF-1" }]));
     for (const v of ['"text"', "5", "[]", '["a"]', "true"]) await rejects(insert(p, { payload: v }), "ck_notification_payload_object");
     await rejects(insert(p, { payload: "null" }), "ck_notification_payload_object");
   });

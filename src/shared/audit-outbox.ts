@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { compareCodeUnits } from "./compare";
 import { ValidationError } from "./errors";
 import type { SqlTx } from "./sql";
 import type { RequestContext } from "./request-context";
@@ -53,14 +54,14 @@ function assertNoSecrets(value: unknown, path = "changeSummary"): void {
   }
 }
 
-/** Deterministic JSON: object keys sorted, so the same event always hashes the same. */
+/** Deterministic JSON: object keys sorted by UTF-16 code unit (`compareCodeUnits`, the same order as the default sort), so the same event always hashes the same. Changing this order changes every stored audit hash. */
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const obj = value as Record<string, unknown>;
   return `{${Object.keys(obj)
     .filter((k) => obj[k] !== undefined)
-    .sort()
+    .sort(compareCodeUnits)
     .map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`)
     .join(",")}}`;
 }

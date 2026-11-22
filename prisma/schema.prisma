@@ -75,6 +75,8 @@ model GlobalUser {
   updatedAt               DateTime  @updatedAt @db.Timestamptz(6)
 
   credentials        UserCredential[]
+  mfaFactor          StaffMfaFactor?
+  mfaBackupCodes     StaffMfaBackupCode[]
   roleAssignments    UserRoleAssignment[] @relation("AssignmentUser")
   assignmentsGranted UserRoleAssignment[] @relation("AssignmentGrantedBy")
   hospitalsApproved  Hospital[]           @relation("HospitalGoLiveApprover")
@@ -108,6 +110,34 @@ model UserCredential {
 
   user GlobalUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
 
+  @@index([userId])
+}
+
+// C-8 (D-85, PROPOSED): staff multi-factor sign-in (TOTP). Not in the Data Dictionary v0.1: it says MFA secrets are never stored, which cannot hold for TOTP.
+// The secret is stored ENCRYPTED (AES-256-GCM, bound to the user), never in clear. Backup codes are stored only as keyed hashes.
+model StaffMfaFactor {
+  staffMfaFactorId String    @id @default(uuid()) @db.Uuid
+  userId           String    @unique @db.Uuid
+  secretEncrypted  Bytes
+  status           String    @db.VarChar(12) // PENDING | ACTIVE (CHECK in SQL)
+  lastUsedStep     BigInt? // last accepted 30-second step: the same code cannot be used twice
+  confirmedAt      DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+
+  user GlobalUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
+}
+
+model StaffMfaBackupCode {
+  staffMfaBackupCodeId String    @id @default(uuid()) @db.Uuid
+  userId               String    @db.Uuid
+  codeHash             Bytes
+  usedAt               DateTime? @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+
+  user GlobalUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
+
+  @@unique([userId, codeHash])
   @@index([userId])
 }
 

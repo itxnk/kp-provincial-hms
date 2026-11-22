@@ -77,8 +77,17 @@ describe("Encounter", () => {
 
 describe("PatientRecordFile", () => {
   it("accepts a valid row, with or without an encounter", async () => {
-    await record();
-    await record({ encounter: null });
+    const patientId = await patient();
+    const encounterId = await encounter(patientId, hospitalA);
+    expect((await record({ patient: patientId, encounter: encounterId })).rowCount).toBe(1);
+    expect((await record({ patient: patientId, encounter: null })).rowCount).toBe(1);
+    // What the database holds: one row linked to the encounter and one with no encounter, both for this patient and hospital.
+    const r = await db.query(`SELECT "hospitalId","encounterId","recordType","contentType" FROM "PatientRecordFile" WHERE "patientId" = $1`, [patientId]);
+    expect(r.rows).toHaveLength(2);
+    expect(r.rows).toEqual(expect.arrayContaining([
+      { hospitalId: hospitalA, encounterId, recordType: "LAB_REPORT", contentType: "application/pdf" },
+      { hospitalId: hospitalA, encounterId: null, recordType: "LAB_REPORT", contentType: "application/pdf" },
+    ]));
   });
   it("record type code, content type and storage key formats", async () => {
     for (const t of ["lab_report", "L", "LAB REPORT", "1LAB"]) await rejects(record({ type: t }), "ck_patient_record_file_type");

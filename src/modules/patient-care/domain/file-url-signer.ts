@@ -36,7 +36,8 @@ const mac = (key: Buffer, parts: readonly string[]): Buffer => createHmac("sha25
 
 export function createDevFileUrlSigner(opts: { key: Buffer; baseUrl: string; nonce?: () => string }): DevFileUrlSigner {
   if (opts.key.length < 32) throw new Error("FILE_URL_SIGNING_KEY must be at least 32 bytes");
-  const base = opts.baseUrl.replace(/\/+$/, "");
+  let base = opts.baseUrl;
+  while (base.endsWith("/")) base = base.slice(0, -1);
   const nonce = opts.nonce ?? (() => randomBytes(8).toString("hex"));
   const material = (i: SignInput, e: string, n: string) => ["v1", i.patientId, i.recordId, i.storageKey, e, n];
   return {

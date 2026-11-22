@@ -5,6 +5,7 @@ import {
 import { validateNewPassword, afterFailure, afterSuccess, isLocked, canAuthenticate } from "../src/modules/identity-access/domain/patient-password-rules";
 import { DEV_PATIENT_AUTH_POLICY as P } from "../src/modules/identity-access/domain/patient-auth-policy";
 import { issueSessionToken, verifySessionToken } from "../src/modules/identity-access/domain/session-token";
+import { compareAsText } from "@/shared/compare";
 
 const NOW = new Date("2026-11-15T10:00:00Z");
 const SECRET = "s".repeat(40);
@@ -36,7 +37,7 @@ describe("PA access token (report 7: no patient data in the token)", () => {
     expect(v.ok).toBe(true);
     if (v.ok) { expect(v.claims.patientSessionId).toBe(SID); expect(v.claims.expiresAt - v.claims.issuedAt).toBe(600); }
     const payload = JSON.parse(Buffer.from(t.split(".")[0]!, "base64url").toString());
-    expect(Object.keys(payload).sort()).toEqual(["exp", "iat", "sid", "typ", "v"]);
+    expect(Object.keys(payload).sort(compareAsText)).toEqual(["exp", "iat", "sid", "typ", "v"]);
   });
   it("expires, and rejects tampering, another secret and garbage", () => {
     const t = issuePatientAccessToken(SID, 600, SECRET, NOW);

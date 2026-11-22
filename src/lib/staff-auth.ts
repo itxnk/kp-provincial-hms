@@ -2,7 +2,9 @@
 import { headers } from "next/headers";
 import { createMemoryRateLimiter, createRedisRateLimiter, type RateLimiter } from "@/shared/rate-limit";
 import { getRedisClient } from "@/shared/redis-client";
-import { createResetCodeSender, loadResetPolicy, loadStaffIdentityKeys, type ResetCodeSender, type ResetPolicy, type StaffIdentityKeys } from "@/modules/identity-access";
+import { createResetCodeSender, devStaffMfaCode, loadLoginPolicy, loadResetPolicy, loadStaffIdentityKeys, loadStaffMfaKeys, type ResetCodeSender, type ResetPolicy, type StaffIdentityKeys, type StaffMfaDeps, type StaffMfaKeys } from "@/modules/identity-access";
+import { getTxRunner } from "@/shared/db";
+import { sessionSecret } from "./session";
 
 /** Keys for the keyed CNIC lookup. Throws in production when they are not configured (the commands cannot run without them). */
 let keys: StaffIdentityKeys | undefined;
@@ -36,3 +38,20 @@ export const getResetPolicy = (): ResetPolicy => loadResetPolicy();
 /** C-7: real email when EMAIL_PROVIDER=http, else the DEV sender (prints the code; refuses to run in production). */
 let sender: ResetCodeSender | undefined;
 export const getResetCodeSender = (): ResetCodeSender => (sender ??= createResetCodeSender());
+
+/** Keys for staff MFA (C-8). Throws in production when STAFF_MFA_ENC_KEY / STAFF_MFA_HMAC_KEY are not set. */
+let mfaKeys: StaffMfaKeys | undefined;
+export const getMfaKeys = (): StaffMfaKeys => (mfaKeys ??= loadStaffMfaKeys());
+
+/** `deps` for the second step of a staff sign-in (verifyStaffMfa and the enrolment commands). */
+export const getStaffMfaDeps = (): StaffMfaDeps => ({ db: getTxRunner(), keys: getMfaKeys(), sessionSecret: sessionSecret(), policy: loadLoginPolicy(), limiter: getRateLimiter() });
+
+/**
+ * DEVELOPMENT ONLY (STAFF_MFA_DEV_ECHO=true; ignored in production): prints the current authenticator code to the server terminal, so no phone is needed.
+ * The code goes to the terminal only, never to the page, the audit or the database.
+ */
+export async function echoDevMfaCode(challengeToken: string): Promise<void> {
+  if (process.env.NODE_ENV === "production" || process.env.STAFF_MFA_DEV_ECHO !== "true") return;
+  const code = await devStaffMfaCode(getStaffMfaDeps(), challengeToken);
+  if (code) console.log(`[DEV staff MFA] current code: ${code} (changes every 30 seconds)`);
+}

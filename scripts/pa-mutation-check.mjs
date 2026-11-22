@@ -3,6 +3,13 @@
 // Every file is restored afterwards, even on a crash or Ctrl+C. A mutation that survives (no test failed) is a hole in the tests.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+
+// Run vitest with the Node binary that is running this script and the project's own vitest file: no `npx`, no PATH lookup, no shell
+// (a PATH entry or a shell cannot swap in another program, and no argument is ever read by a shell).
+const vitestEntry = join(dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs');
+const runVitest = (files) => spawnSync(process.execPath, [vitestEntry, 'run', ...files, '--reporter=dot'], { encoding: 'utf8' });
 
 const base = 'src/modules/identity-access/';
 const api = 'src/lib/patient-api/';
@@ -51,9 +58,11 @@ const MUTATIONS = [
     to: '',
   },
   {
-    id: 'reuse-revokes-session',
+    // The line that ends the presented token's own session is redundant (the loop over every unrevoked session already ended it), so removing
+    // it changes nothing and can never be caught. The protection that matters is the loop: reuse ends ALL of the patient's sessions.
+    id: 'reuse-revokes-all-sessions',
     file: base + 'commands/refresh-patient-session.ts',
-    from: 'await endPatientSession(tx, ctx, { sessionId: row.sessionId, patientId: row.patientId, reason: "REFRESH_REUSE", now });',
+    from: 'for (const sessionId of await unrevokedSessionIds(tx, row.patientId)) await endPatientSession(tx, ctx, { sessionId, patientId: row.patientId, reason: "REFRESH_REUSE", now });',
     to: '',
   },
   {
@@ -137,9 +146,11 @@ const MUTATIONS = [
     to: 'checkAuthToken(row, "SETUP_PASSWORD", now)',
   },
   {
-    id: 'reset-token-spend',
+    // Spending the token is done twice (markAuthTokenUsed, then supersedeAuthTokens, which also spends it), so removing one line alone changes
+    // nothing. Removing both leaves the token reusable: that is the protection to test.
+    id: 'reset-token-single-use',
     file: base + 'commands/reset-patient-password.ts',
-    from: 'await markAuthTokenUsed(tx, row.tokenId, now);',
+    from: 'await markAuthTokenUsed(tx, row.tokenId, now);\n    await supersedeAuthTokens(tx, patient.patientId, "RESET_PASSWORD", now);',
     to: '',
   },
   {
@@ -294,10 +305,7 @@ for (const m of todo) {
   }
   originals.set(m.file, src);
   writeFileSync(m.file, src.replace(m.from, m.to));
-  const r = spawnSync('npx', ['vitest', 'run', ...(m.tests ?? TESTS), '--reporter=dot'], {
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-  });
+  const r = runVitest(m.tests ?? TESTS);
   restore();
   results.push([
     m.id,

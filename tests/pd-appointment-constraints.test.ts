@@ -135,12 +135,17 @@ describe("PD-4 OPDAppointment keys", () => {
     const p = await patient();
     await insert(p, { staffDeploymentId: null, start: at(410) });
     await insert(p, { staffDeploymentId: null, start: at(410) }); // no doctor, no slot to protect
+    const r = await db.query(`SELECT "staffDeploymentId" FROM "OPDAppointment" WHERE "patientId" = $1`, [p]);
+    expect(r.rows).toEqual([{ staffDeploymentId: null }, { staffDeploymentId: null }]);
   });
   it("an idempotency key is unique within a hospital", async () => {
     const p = await patient();
     const key = id();
     await insert(p, { idempotencyKey: key, start: at(420) });
     await rejects(insert(p, { idempotencyKey: key, start: at(421) }), "OPDAppointment_hospitalId_idempotencyKey_key");
+    // The refused duplicate stored nothing: exactly one row carries the key.
+    const r = await db.query(`SELECT count(*)::int AS n FROM "OPDAppointment" WHERE "hospitalId" = $1 AND "idempotencyKey" = $2`, [hospitalId, key]);
+    expect(r.rows[0].n).toBe(1);
   });
 });
 
