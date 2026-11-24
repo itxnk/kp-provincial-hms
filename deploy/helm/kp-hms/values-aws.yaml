@@ -1,0 +1,36 @@
+# AWS EKS profile. PostgreSQL and Redis are external managed services.
+# Replace the image tag with the immutable sha-<short-sha> tag from CI.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/kp-hms-org/kp-provincial-hms
+  tag: develop
+  pullPolicy: IfNotPresent
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /api/health
+    alb.ingress.kubernetes.io/success-codes: "200"
+  host: hms.example.gov.pk
+  path: /
+  pathType: Prefix
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 768Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+migration:
+  enabled: true
