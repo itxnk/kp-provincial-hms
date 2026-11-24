@@ -1,0 +1,7 @@
+apiVersion: v2
+name: kp-hms
+description: Helm chart for the KP Provincial Hospital Management System web application
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
