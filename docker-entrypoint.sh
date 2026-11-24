@@ -1,8 +1,6 @@
 #!/bin/sh
 set -e
 
-echo "Running Prisma migrations..."
-node ./node_modules/prisma/build/index.js migrate deploy
+echo "[entrypoint] Starting KP Provincial HMS..."
 
-echo "Starting Next.js..."
 exec node server.js
