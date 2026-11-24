@@ -26,7 +26,7 @@ Requirements: Docker, Minikube, kubectl and Helm 3.
 From the repository root:
 
 \`\`\`bash
-minikube start --cpus=4 --memory=6g
+minikube start --driver=docker --cpus=2 --memory=4096
 minikube addons enable ingress
 kubectl create namespace kp-hms
 
