@@ -116,6 +116,12 @@ kubectl -n kp-hms create secret generic kp-hms-postgres \\
 
 Create a local Kubernetes environment file (do not commit it). It must contain the application's runtime settings. At minimum, set the following connection values and a unique session secret:
 
+```bash
+cp .env.example .env.k8s
+# Edit .env.k8s: set POSTGRES_PASSWORD to $KP_HMS_LOCAL_DB_PASSWORD,
+# update DATABASE_URL and REDIS_URL as shown below, and fill required keys.
+```
+
 \`\`\`dotenv
 NODE_ENV=production
 DATABASE_URL=postgresql://kp:REPLACE_WITH_LOCAL_PASSWORD@kp-hms-postgres:5432/kp_hms?schema=public
