@@ -24,6 +24,15 @@ spec:
             - containerPort: 3000
               name: http
               protocol: TCP
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+              ephemeral-storage: "512Mi"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+              ephemeral-storage: "1Gi"
           envFrom:
             - configMapRef:
                 name: hms-config
