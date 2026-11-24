@@ -1,0 +1,21 @@
+node_modules
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build outputs
+.next/
+out/
+dist/
+
+# Logs
+*.log
+
+# Local and temporary files
+.DS_Store
+Thumbs.db

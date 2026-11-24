@@ -1,0 +1,34 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hms-web
+  namespace: kp-hms
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hms-web
+  template:
+    metadata:
+      labels:
+        app: hms-web
+    spec:
+      containers:
+        - name: hms-web
+          image: kp-hms:staging
+          imagePullPolicy: Never
+          command: ["node", "server.js"]
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: hms-config
+            - secretRef:
+                name: hms-secrets
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 10
