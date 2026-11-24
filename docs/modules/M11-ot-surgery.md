@@ -1,0 +1,22 @@
+<!-- Extracted from docs/source/module-specs.md. Source of truth is that file. -->
+# M11 — OT Scheduling and Surgical Waiting List
+
+**Accountable owner: **OT Governance / Surgery and Anaesthesia Leads   **Status: **v0.1 — review baseline
+
+| **Specification area** | **Contract** |
+| --- | --- |
+| Purpose / outcome | Provide earliest clinically suitable surgical dates transparently while checking all people, equipment, theatres, recovery and bed constraints. |
+| In scope | Surgical request and readiness; clinical urgency; timestamped waiting list; doctor/theatre/OT sessions; duration estimate; resource reservations; cancellation/reoffer; alternative hospital suggestion; overdue alerts; schedule version/change impact/approval and notifications. |
+| Out of scope / boundaries | The clinician’s decision that surgery is required (M04); general admission/bed ownership (M10); staff roster algorithm (M13); asset repair (M14). |
+| Actors | Consultant/surgeon; OT scheduler/coordinator; Anaesthesia lead; OT nursing; PACU/recovery team; authorized schedule approver (Hospital Director/MS within delegation); provincial policy authority; patient. |
+| Screens / user surfaces | Surgical request; readiness assessment; waiting-list board and priority explanation; OT calendar/session editor; resource availability; proposed date/acceptance; cancellation/reoffer; schedule change impact; overdue alert dashboard. |
+| Canonical data ownership | SurgicalRequest, SurgicalWaitingListEntry, OtTheatre, OtSession, OtProcedure, ResourceReservation, RecoverySlot, ScheduleVersion, ScheduleChange; Admission, StaffDeployment, Asset, Bed. |
+| Primary workflow | Clinician requests surgery with procedure and urgency -> assess readiness and prerequisites -> place timestamped entry -> scheduler calculates earliest suitable slot according to approved clinical priority and waiting-time rules -> validate surgeon, theatre, anaesthesia, nursing, equipment, sterile pack, PACU/recovery and required post-op bed capacity -> reserve all resources in one group -> publish date/notify patient and care team -> handle cancellation by offering slot to next eligible patient -> record all reschedule/override impacts. |
+| Business rules / validations | Emergency surgery gets clinical priority; urgent/elective order uses approved policy. No silent changes to priority, wait position, surgeon, date, theatre or planned duration. All overrides require reason, authorized approver and audit. Local schedules are configurable/versioned; 2 OPD days + 2 OT days is an example, not a hard-coded template. Duration estimation may use completed local cases but remains reviewable by clinical team. |
+| Permissions / authorization | surgical.request.create; surgical.readiness.assess; surgical.priority.update_with_reason (qualified clinician); ot.session.manage; ot.schedule.approve; ot.resource.reserve; schedule.change.approve. Monitor/DC receive de-identified aggregate only. |
+| Commands / queries [PROPOSED] | [PROPOSED] createSurgicalRequest; assessSurgicalReadiness; updateClinicalPriorityWithReason; getEarliestSuitableSlots; publishOtSession; scheduleOtProcedure; reserveOtResources; cancelOtProcedure; offerCancelledSlot; changeScheduleWithImpact. |
+| Events [PROPOSED] | [PROPOSED] surgery.request.created; surgery.waitlist.updated; ot.session.published; ot.procedure.scheduled/cancelled; ot.schedule.changed; surgery.overdue.alerted. |
+| Failure / degraded behaviour | Any resource conflict prevents group confirmation; no partial reservation. If schedule changes after patient acceptance, system recalculates impact, notifies affected parties and keeps prior version history. If no suitable facility slot exists, show wait/approved alternative hospital; never book an unsafe slot. |
+| Acceptance / verification | [SOURCE] OT-001..013; BR-013; REP-007; AUD-005. Test urgency/wait transparency, all-resource reservation, conflict/atomicity, cancelled slot to next eligible, alternative facility, overdue alert, approval/reason/notifications and no silent edits. |
+| Open decisions / owner | [TBD] Priority bands/weighting and waiting-time targets; procedure duration initial estimates; anaesthesia/nursing/equipment/sterile-set constraints; PACU/bed class capacity; alternative-hospital referral approval; date-change notice policy. |
+| SRS traceability | OT-001..013; IPD-001..012; HR-001..009; BR-013; REP-007; AUD-005 |

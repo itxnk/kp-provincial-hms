@@ -1,0 +1,723 @@
+// KP Provincial HMS - schema, built incrementally per module.
+// Source of truth for names/types: Master Database ERD & Data Dictionary v0.1 (KP-HMS-DB-001).
+// Module slice: M01 identity/access/tenancy (+ minimal registry tables it depends on).
+// CHECK constraints Prisma cannot express live in the migration SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Global registry ----------
+
+model District {
+  districtId   String   @id @default(uuid()) @db.Uuid
+  districtCode String   @unique @db.VarChar(30)
+  name         String   @unique @db.VarChar(120)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  hospitals       Hospital[]
+  roleAssignments UserRoleAssignment[]
+}
+
+model Hospital {
+  hospitalId             String    @id @default(uuid()) @db.Uuid
+  hospitalCode           String    @unique @db.VarChar(40)
+  slug                   String    @unique @db.VarChar(80)
+  name                   String    @db.VarChar(200)
+  tier                   String    @db.VarChar(20) // TERTIARY | DHQ | THQ (CHECK in SQL)
+  districtId             String    @db.Uuid
+  address                Json?
+  status                 String    @db.VarChar(24) // HospitalStatus (CHECK in SQL)
+  goLiveApprovedAt       DateTime? @db.Timestamptz(6)
+  goLiveApprovedByUserId String?   @db.Uuid
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  district        District             @relation(fields: [districtId], references: [districtId], onDelete: Restrict)
+  goLiveApprover  GlobalUser?          @relation("HospitalGoLiveApprover", fields: [goLiveApprovedByUserId], references: [userId], onDelete: Restrict)
+  roleAssignments  UserRoleAssignment[]
+  auditEvents      AuditEvent[]
+  outboxEvents     OutboxEvent[]
+  staffDeployments StaffDeployment[]
+  encounters Encounter[]
+  patientRecordFiles PatientRecordFile[]
+  medicationOrders MedicationOrder[]
+  medicationOrderLines MedicationOrderLine[]
+  hospitalDepartments HospitalDepartment[]
+  opdAppointments  OPDAppointment[]
+  doctorSchedules  DoctorSchedule[]
+
+  @@index([districtId])
+  assistedRecoveries PatientAssistedRecovery[]
+}
+
+// ---------- Global access ----------
+
+model GlobalUser {
+  userId                  String    @id @default(uuid()) @db.Uuid
+  staffIdentityEncrypted  Bytes?
+  staffIdentityLookupHash Bytes?    @unique
+  sessionVersion          BigInt    @default(1)
+  fullName                String    @db.VarChar(200)
+  email                   String?   @unique @db.VarChar(254)
+  phoneEncrypted          Bytes?
+  accountStatus           String    @db.VarChar(24) // INVITED | ACTIVE | SUSPENDED | LOCKED | DISABLED
+  mfaRequired             Boolean   @default(false)
+  lastLoginAt             DateTime? @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(6)
+
+  credentials        UserCredential[]
+  mfaFactor          StaffMfaFactor?
+  mfaBackupCodes     StaffMfaBackupCode[]
+  roleAssignments    UserRoleAssignment[] @relation("AssignmentUser")
+  assignmentsGranted UserRoleAssignment[] @relation("AssignmentGrantedBy")
+  hospitalsApproved  Hospital[]           @relation("HospitalGoLiveApprover")
+  auditEvents        AuditEvent[]
+  deployments        StaffDeployment[]    @relation("DeploymentUser")
+  deploymentsCreated StaffDeployment[]    @relation("DeploymentCreatedBy")
+  deploymentsUpdated StaffDeployment[]    @relation("DeploymentUpdatedBy")
+  authoredRecordFiles PatientRecordFile[] @relation("RecordFileAuthor")
+  prescribedOrders    MedicationOrder[]   @relation("OrderPrescriber")
+  appointmentsCreated OPDAppointment[]    @relation("AppointmentCreatedBy")
+  appointmentsUpdated OPDAppointment[]    @relation("AppointmentUpdatedBy")
+  schedulesCreated    DoctorSchedule[]    @relation("ScheduleCreatedBy")
+  schedulesUpdated    DoctorSchedule[]    @relation("ScheduleUpdatedBy")
+  oneTimeCodes       OneTimeCodeChallenge[]
+  notifications      Notification[]
+  assistedRecoveriesIssued PatientAssistedRecovery[]
+}
+
+model UserCredential {
+  userCredentialId   String    @id @default(uuid()) @db.Uuid
+  userId             String    @db.Uuid
+  credentialType     String    @db.VarChar(24) // PASSWORD | EXTERNAL_SSO | OTHER
+  passwordHash       String?
+  hashAlgorithm      String?   @db.VarChar(24)
+  credentialStatus   String    @db.VarChar(20) // ACTIVE | RESET_REQUIRED | REVOKED | EXPIRED
+  passwordChangedAt  DateTime? @db.Timestamptz(6)
+  failedAttemptCount Int       @default(0)
+  lockedUntil        DateTime? @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(6)
+
+  user GlobalUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+// C-8 (D-85, PROPOSED): staff multi-factor sign-in (TOTP). Not in the Data Dictionary v0.1: it says MFA secrets are never stored, which cannot hold for TOTP.
+// The secret is stored ENCRYPTED (AES-256-GCM, bound to the user), never in clear. Backup codes are stored only as keyed hashes.
+model StaffMfaFactor {
+  staffMfaFactorId String    @id @default(uuid()) @db.Uuid
+  userId           String    @unique @db.Uuid
+  secretEncrypted  Bytes
+  status           String    @db.VarChar(12) // PENDING | ACTIVE (CHECK in SQL)
+  lastUsedStep     BigInt? // last accepted 30-second step: the same code cannot be used twice
+  confirmedAt      DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+
+  user GlobalUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
+}
+
+model StaffMfaBackupCode {
+  staffMfaBackupCodeId String    @id @default(uuid()) @db.Uuid
+  userId               String    @db.Uuid
+  codeHash             Bytes
+  usedAt               DateTime? @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+
+  user GlobalUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
+
+  @@unique([userId, codeHash])
+  @@index([userId])
+}
+
+model Role {
+  roleId      String   @id @default(uuid()) @db.Uuid
+  roleCode    String   @unique @db.VarChar(60)
+  name        String   @db.VarChar(120)
+  description String
+  isReadOnly  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  permissions RolePermission[]
+  assignments UserRoleAssignment[]
+}
+
+model Permission {
+  permissionId   String   @id @default(uuid()) @db.Uuid
+  permissionCode String   @unique @db.VarChar(100)
+  resourceCode   String   @db.VarChar(60)
+  actionCode     String   @db.VarChar(40)
+  description    String
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  rolePermissionId String   @id @default(uuid()) @db.Uuid
+  roleId           String   @db.Uuid
+  permissionId     String   @db.Uuid
+  effect           String   @db.VarChar(10) // ALLOW | DENY
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  role       Role       @relation(fields: [roleId], references: [roleId], onDelete: Restrict)
+  permission Permission @relation(fields: [permissionId], references: [permissionId], onDelete: Restrict)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model UserRoleAssignment {
+  userRoleAssignmentId String    @id @default(uuid()) @db.Uuid
+  userId               String    @db.Uuid
+  roleId               String    @db.Uuid
+  scopeType            String    @db.VarChar(16) // PROVINCE | DISTRICT | HOSPITAL
+  districtId           String?   @db.Uuid
+  hospitalId           String?   @db.Uuid
+  validFrom            DateTime  @db.Timestamptz(6)
+  validTo              DateTime? @db.Timestamptz(6)
+  assignedByUserId     String    @db.Uuid
+  status               String    @db.VarChar(16) // PENDING | ACTIVE | REVOKED | EXPIRED
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+
+  user       GlobalUser @relation("AssignmentUser", fields: [userId], references: [userId], onDelete: Restrict)
+  role       Role       @relation(fields: [roleId], references: [roleId], onDelete: Restrict)
+  district   District?  @relation(fields: [districtId], references: [districtId], onDelete: Restrict)
+  hospital   Hospital?  @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  assignedBy GlobalUser @relation("AssignmentGrantedBy", fields: [assignedByUserId], references: [userId], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([roleId])
+  @@index([districtId])
+  @@index([hospitalId])
+}
+
+// ---------- Staff deployment (T-04 item f; D-34) ----------
+
+model StaffDeployment {
+  staffDeploymentId      String    @id @default(uuid()) @db.Uuid
+  hospitalId             String    @db.Uuid
+  userId                 String    @db.Uuid
+  // Plain columns for now: the FKs to HospitalDepartment (composite with hospitalId) and Specialty are added by the
+  // migration that creates those tables (M02 / patient-care). See D-34.
+  hospitalDepartmentId   String?   @db.Uuid
+  specialtyId            String?   @db.Uuid
+  jobTitleCode           String    @db.VarChar(60)
+  employmentStatus       String    @db.VarChar(24) // ACTIVE | ON_LEAVE | SUSPENDED | ENDED (CHECK in SQL)
+  effectiveFrom          DateTime  @db.Date
+  effectiveTo            DateTime? @db.Date
+  supervisorDeploymentId String?   @db.Uuid
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  createdByUserId        String?   @db.Uuid
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+  updatedByUserId        String?   @db.Uuid
+
+  hospital   Hospital         @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  user       GlobalUser       @relation("DeploymentUser", fields: [userId], references: [userId], onDelete: Restrict)
+  createdBy  GlobalUser?      @relation("DeploymentCreatedBy", fields: [createdByUserId], references: [userId], onDelete: Restrict)
+  updatedBy  GlobalUser?      @relation("DeploymentUpdatedBy", fields: [updatedByUserId], references: [userId], onDelete: Restrict)
+  supervisor StaffDeployment? @relation("DeploymentSupervisor", fields: [hospitalId, supervisorDeploymentId], references: [hospitalId, staffDeploymentId], onDelete: Restrict)
+  supervisees StaffDeployment[] @relation("DeploymentSupervisor")
+  appointments OPDAppointment[]
+  schedules    DoctorSchedule[]
+
+  @@unique([hospitalId, staffDeploymentId])
+  @@index([userId, hospitalId])
+  @@index([hospitalId, employmentStatus])
+}
+
+// ---------- One-time code challenges (D-45) ----------
+
+model OneTimeCodeChallenge {
+  oneTimeCodeChallengeId String    @id @default(uuid()) @db.Uuid
+  // FK to Patient added with the Patient table (PA-1). Exactly one of patientId / userId is set (CHECK).
+  patientId              String?   @db.Uuid
+  userId                 String?   @db.Uuid
+  destinationLookupHash  Bytes     @db.ByteA
+  codeHash               Bytes     @db.ByteA
+  purposeCode            String    @db.VarChar(30) // LOGIN | PHONE_VERIFICATION | PASSWORD_RESET (CHECK in SQL)
+  expiresAt              DateTime  @db.Timestamptz(6)
+  attemptCount           Int       @default(0) @db.SmallInt
+  usedAt                 DateTime? @db.Timestamptz(6)
+  status                 String    @db.VarChar(20) // PENDING | VERIFIED | EXPIRED | LOCKED | CANCELLED (CHECK in SQL)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  user    GlobalUser? @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  patient Patient?    @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+
+  @@index([userId, purposeCode, status])
+}
+
+// ---------- Audit and outbox primitives (created early; owners M19 / M18, see D-10) ----------
+
+model AuditEvent {
+  auditEventId  String   @id @default(uuid()) @db.Uuid
+  occurredAt    DateTime @db.Timestamptz(6)
+  actorUserId   String?  @db.Uuid
+  actorType     String   @db.VarChar(20) // USER | SERVICE | SYSTEM | PATIENT (CHECK in SQL; PATIENT added in PA-1, D-48)
+  hospitalId    String?  @db.Uuid
+  scopeType     String   @db.VarChar(16) // PROVINCE | DISTRICT | HOSPITAL | PATIENT | SYSTEM (CHECK in SQL)
+  actionCode    String   @db.VarChar(100)
+  resourceType  String   @db.VarChar(60)
+  resourceId    String?  @db.Uuid
+  outcome       String   @db.VarChar(20) // SUCCESS | DENIED | FAILURE (CHECK in SQL)
+  reasonCode    String?  @db.VarChar(40)
+  correlationId String?  @db.Uuid
+  changeSummary Json?
+  // PD-1 (D-64, PM V1.2 s.9): who (patient), from where, with what client. NULL on older rows and on non-patient events.
+  actorPatientId String?  @db.Uuid
+  ipAddress      String?  @db.VarChar(64)
+  userAgent      String?  @db.VarChar(256)
+  previousHash  Bytes?
+  eventHash     Bytes
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+
+  actor    GlobalUser? @relation(fields: [actorUserId], references: [userId], onDelete: Restrict)
+  hospital Hospital?   @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  patient  Patient?    @relation(fields: [actorPatientId], references: [patientId], onDelete: Restrict)
+
+  @@index([correlationId])
+  @@index([actorPatientId])
+  @@index([actorUserId])
+  @@index([hospitalId])
+}
+
+model OutboxEvent {
+  outboxEventId  String    @id @default(uuid()) @db.Uuid
+  scopeType      String    @db.VarChar(16) // PROVINCE | HOSPITAL (CHECK in SQL)
+  hospitalId     String?   @db.Uuid
+  aggregateType  String    @db.VarChar(60)
+  aggregateId    String    @db.Uuid
+  eventType      String    @db.VarChar(100)
+  eventVersion   Int
+  payload        Json
+  idempotencyKey String    @unique @db.Uuid
+  status         String    @db.VarChar(24) // PENDING | PROCESSING | RETRY_WAIT | SUCCEEDED | DEAD_LETTER | REQUIRES_REVIEW (CHECK in SQL)
+  attemptCount   Int       @default(0)
+  nextAttemptAt  DateTime? @db.Timestamptz(6)
+  processedAt    DateTime? @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+
+  hospital Hospital? @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+
+  @@index([hospitalId])
+  @@index([status, nextAttemptAt])
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Patient registration and login (PA, D-47..D-52). Patient + PatientIdentity belong to M03; the patient login tables to M01.
+// ---------------------------------------------------------------------------------------------------------------------
+model Patient {
+  patientId           String    @id @default(uuid()) @db.Uuid
+  fullName            String    @db.VarChar(200)
+  dateOfBirth         DateTime? @db.Date
+  genderCode          String?   @db.VarChar(24)
+  phoneEncrypted      Bytes?
+  phoneLookupHash     Bytes? // keyed hash; NOT unique: family members may share a phone (report 3.3)
+  addressEncrypted    Bytes?
+  identityStatus      String    @db.VarChar(24) // PENDING | VERIFIED | FAILED | UNAVAILABLE | UNVERIFIED_EMERGENCY (CHECK in SQL)
+  recordStatus        String    @db.VarChar(24) // ACTIVE | MERGED | INACTIVE (CHECK in SQL)
+  mergedIntoPatientId String?   @db.Uuid
+  portalStatus        String?   @db.VarChar(16) // PENDING | ACTIVE | DISABLED; NULL = no portal registration (D-49)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(6)
+
+  mergedInto   Patient?                @relation("PatientMerge", fields: [mergedIntoPatientId], references: [patientId], onDelete: Restrict)
+  mergedFrom   Patient[]               @relation("PatientMerge")
+  identities   PatientIdentity[]
+  credential   PatientCredential?
+  otps         PatientOtpVerification[]
+  authTokens   PatientAuthToken[]
+  assistedRecoveries PatientAssistedRecovery[]
+  sessions     PatientSession[]
+  auditEvents   AuditEvent[]
+  oneTimeCodes  OneTimeCodeChallenge[]
+  notifications Notification[]
+  appointments  OPDAppointment[]
+  encounters    Encounter[]
+  recordFiles   PatientRecordFile[]
+  medicationOrders MedicationOrder[]
+
+  @@index([phoneLookupHash])
+  @@index([portalStatus, createdAt])
+}
+
+model PatientIdentity {
+  patientIdentityId       String    @id @default(uuid()) @db.Uuid
+  patientId               String    @db.Uuid
+  identityType            String    @db.VarChar(20) // CNIC | B_FORM (CHECK in SQL)
+  identityNumberEncrypted Bytes
+  identityLookupHash      Bytes     @unique // keyed HMAC-SHA256; unique province-wide
+  verificationStatus      String    @db.VarChar(24) // PENDING | VERIFIED | FAILED | UNAVAILABLE | SIMULATED (CHECK in SQL)
+  verificationSource      String    @db.VarChar(30) // MANUAL | SIMULATED_PROVIDER | OFFICIAL_PROVIDER | APPROVED_EXCEPTION | SELF_DECLARED (D-49)
+  verifiedAt              DateTime? @db.Timestamptz(6)
+  isPrimary               Boolean   @default(true)
+  createdAt               DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+
+  @@index([patientId])
+}
+
+model PatientCredential {
+  patientCredentialId String    @id @default(uuid()) @db.Uuid
+  patientId           String    @unique @db.Uuid // at most one login credential per patient (report 4B)
+  passwordHash        String
+  hashAlgorithm       String    @db.VarChar(24)
+  passwordChangedAt   DateTime  @db.Timestamptz(6)
+  failedAttemptCount  Int       @default(0)
+  lockedUntil         DateTime? @db.Timestamptz(6)
+  lastLoginAt         DateTime? @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+}
+
+model PatientOtpVerification {
+  patientOtpVerificationId String    @id @default(uuid()) @db.Uuid
+  patientId                String?   @db.Uuid
+  phoneEncrypted           Bytes // destination, encrypted (the report's `phone`)
+  phoneLookupHash          Bytes // keyed hash, used to count sends per phone
+  otpHash                  Bytes // HMAC bound to this row; the code itself is never stored
+  purpose                  String    @db.VarChar(20) // REGISTRATION | LOGIN | FORGOT_PASSWORD | PHONE_CHANGE (CHECK in SQL; C-5)
+  attempts                 Int       @default(0) @db.SmallInt
+  expiresAt                DateTime  @db.Timestamptz(6)
+  isUsed                   Boolean   @default(false)
+  createdAt                DateTime  @default(now()) @db.Timestamptz(6)
+  verifiedAt               DateTime? @db.Timestamptz(6)
+
+  patient    Patient?           @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  authTokens PatientAuthToken[]
+
+  @@index([patientId, purpose, isUsed])
+  @@index([phoneLookupHash, purpose, createdAt])
+}
+
+model PatientAuthToken {
+  patientAuthTokenId       String    @id @default(uuid()) @db.Uuid
+  patientId                String    @db.Uuid
+  patientOtpVerificationId String?   @db.Uuid
+  patientAssistedRecoveryId String?  @db.Uuid // C-4: set instead of the OTP id for a staff-issued recovery (CHECK: exactly one)
+  purpose                  String    @db.VarChar(20) // SETUP_PASSWORD | RESET_PASSWORD (CHECK in SQL)
+  tokenHash                Bytes     @unique // SHA-256 of a random 32-byte token; the token itself is never stored
+  expiresAt                DateTime  @db.Timestamptz(6)
+  usedAt                   DateTime? @db.Timestamptz(6)
+  createdAt                DateTime  @default(now()) @db.Timestamptz(6)
+
+  patient Patient                @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  otp     PatientOtpVerification? @relation(fields: [patientOtpVerificationId], references: [patientOtpVerificationId], onDelete: Restrict)
+  assistedRecovery PatientAssistedRecovery? @relation(fields: [patientAssistedRecoveryId], references: [patientAssistedRecoveryId], onDelete: Restrict)
+
+  @@index([patientId, purpose])
+}
+
+model PatientAssistedRecovery {
+  patientAssistedRecoveryId String    @id @default(uuid()) @db.Uuid
+  patientId                 String    @db.Uuid
+  hospitalId                String    @db.Uuid
+  issuedByUserId            String    @db.Uuid
+  reasonCode                String    @db.VarChar(30) // PHONE_LOST | PHONE_CHANGED | PHONE_NOT_RECEIVING | OTHER (CHECK in SQL)
+  codeHash                  Bytes // keyed HMAC bound to this row; the code itself is never stored
+  attempts                  Int       @default(0) @db.SmallInt
+  expiresAt                 DateTime  @db.Timestamptz(6)
+  usedAt                    DateTime? @db.Timestamptz(6)
+  invalidatedAt             DateTime? @db.Timestamptz(6)
+  createdAt                 DateTime  @default(now()) @db.Timestamptz(6)
+
+  patient    Patient            @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  hospital   Hospital           @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  issuedBy   GlobalUser         @relation(fields: [issuedByUserId], references: [userId], onDelete: Restrict)
+  authTokens PatientAuthToken[]
+
+  @@index([patientId, createdAt])
+}
+
+model PatientSession {
+  patientSessionId String    @id @default(uuid()) @db.Uuid
+  patientId        String    @db.Uuid
+  authMethod       String    @db.VarChar(12) // PASSWORD | OTP (CHECK in SQL)
+  expiresAt        DateTime  @db.Timestamptz(6)
+  revokedAt        DateTime? @db.Timestamptz(6)
+  revokeReason     String?   @db.VarChar(40)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+
+  patient       Patient               @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  refreshTokens PatientRefreshToken[]
+
+  @@index([patientId, revokedAt])
+}
+
+model PatientRefreshToken {
+  patientRefreshTokenId String    @id @default(uuid()) @db.Uuid
+  patientSessionId      String    @db.Uuid
+  tokenHash             Bytes     @unique // SHA-256 of a random 32-byte token
+  expiresAt             DateTime  @db.Timestamptz(6)
+  rotatedAt             DateTime? @db.Timestamptz(6) // set when exchanged for a new token; presenting it again = reuse
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+
+  session PatientSession @relation(fields: [patientSessionId], references: [patientSessionId], onDelete: Restrict)
+
+  @@index([patientSessionId])
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// M18 Integrations, Outbox and Notifications. PD-3 (D-62, D-70): the Notification table, minimal. IN_APP rows are what the patient dashboard lists.
+// `readAt` is NOT in the Data Dictionary (additive, PROPOSED in D-70): NULL = unread. The other columns are the canonical ones.
+// ---------------------------------------------------------------------------------------------------------------------
+model Notification {
+  notificationId  String    @id @default(uuid()) @db.Uuid
+  recipientUserId String?   @db.Uuid // staff recipient
+  patientId       String?   @db.Uuid // patient recipient (exactly one of the two, CHECK in SQL)
+  channelCode     String    @db.VarChar(20) // SMS | EMAIL | PUSH | IN_APP (CHECK in SQL)
+  templateCode    String    @db.VarChar(60) // approved template; the catalogue is TBD (G-5)
+  payload         Json // minimal data, never a diagnosis or clinical narrative
+  providerCode    String?   @db.VarChar(60)
+  status          String    @db.VarChar(24) // PENDING | QUEUED | SENT | DELIVERED | FAILED | EXPIRED (CHECK in SQL)
+  idempotencyKey  String    @unique @db.Uuid
+  sentAt          DateTime? @db.Timestamptz(6)
+  deliveredAt     DateTime? @db.Timestamptz(6)
+  readAt          DateTime? @db.Timestamptz(6) // PD-3 (D-70, PROPOSED): when the patient read an IN_APP notification
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
+
+  recipientUser GlobalUser? @relation(fields: [recipientUserId], references: [userId], onDelete: Restrict)
+  patient       Patient?    @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+
+  @@index([patientId, createdAt])
+  @@index([recipientUserId])
+}
+
+// ---------- PD-4 (D-62, D-64, D-71): minimal department and appointment tables ----------
+
+// M02. Global catalogue. Minimal: only what HospitalDepartment needs to name a department.
+model DepartmentTemplate {
+  departmentTemplateId String   @id @default(uuid()) @db.Uuid
+  departmentCode       String   @unique @db.VarChar(50)
+  name                 String   @db.VarChar(150)
+  groupCode            String   @db.VarChar(40)
+  description          String?
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+
+  hospitalDepartments HospitalDepartment[]
+}
+
+// M02. Tenant data. Minimal: serviceHours, capabilityConfig and the created/updated-by columns come with the M02 department slice.
+model HospitalDepartment {
+  hospitalDepartmentId String   @id @default(uuid()) @db.Uuid
+  hospitalId           String   @db.Uuid
+  departmentTemplateId String   @db.Uuid
+  localName            String?  @db.VarChar(150)
+  status               String   @db.VarChar(20) // PLANNED | ACTIVE | SUSPENDED | RETIRED (CHECK in SQL)
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+
+  hospital   Hospital           @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  template   DepartmentTemplate @relation(fields: [departmentTemplateId], references: [departmentTemplateId], onDelete: Restrict)
+  appointments OPDAppointment[]
+  schedules    DoctorSchedule[]
+  encounters   Encounter[]
+
+  @@unique([hospitalId, departmentTemplateId])
+  @@unique([hospitalId, hospitalDepartmentId])
+}
+
+// M06. Tenant data. reason, cancelReason, cancelledAt are additive and PROPOSED (D-64). The PARTIAL unique index on
+// (staffDeploymentId, scheduledStartAt) is in the checks migration (Prisma cannot express it).
+model OPDAppointment {
+  opdAppointmentId     String    @id @default(uuid()) @db.Uuid
+  hospitalId           String    @db.Uuid
+  patientId            String    @db.Uuid
+  hospitalDepartmentId String    @db.Uuid
+  staffDeploymentId    String?   @db.Uuid
+  scheduledStartAt     DateTime  @db.Timestamptz(6)
+  scheduledEndAt       DateTime? @db.Timestamptz(6)
+  selectionMode        String    @db.VarChar(20) // PATIENT_CHOICE | SYSTEM_RECOMMENDED | STAFF_ASSISTED | FOLLOW_UP (CHECK in SQL)
+  status               String    @db.VarChar(24) // BOOKED | CONFIRMED | ARRIVED | IN_CONSULTATION | COMPLETED | NO_SHOW | CANCELLED | RESCHEDULED (CHECK in SQL)
+  idempotencyKey       String    @db.Uuid
+  reason               String?   @db.VarChar(500)
+  cancelReason         String?   @db.VarChar(500)
+  cancelledAt          DateTime? @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+  createdByUserId      String?   @db.Uuid
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+  updatedByUserId      String?   @db.Uuid
+
+  hospital   Hospital            @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  patient    Patient             @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  department HospitalDepartment  @relation(fields: [hospitalId, hospitalDepartmentId], references: [hospitalId, hospitalDepartmentId], onDelete: Restrict)
+  deployment StaffDeployment?    @relation(fields: [hospitalId, staffDeploymentId], references: [hospitalId, staffDeploymentId], onDelete: Restrict)
+  createdBy  GlobalUser?         @relation("AppointmentCreatedBy", fields: [createdByUserId], references: [userId], onDelete: Restrict)
+  updatedBy  GlobalUser?         @relation("AppointmentUpdatedBy", fields: [updatedByUserId], references: [userId], onDelete: Restrict)
+
+  @@unique([hospitalId, idempotencyKey])
+  @@unique([hospitalId, opdAppointmentId])
+  @@index([patientId, scheduledStartAt])
+}
+
+// ---------- C-6 (D-79, PROPOSED): doctor OPD schedule (M06) ----------
+
+// M06. Tenant data. One row = one weekly session (a doctor, a weekday, a start and an end time) valid between effectiveFrom and effectiveTo.
+// Field names are the Data Dictionary's. startTime and endTime are the hospital's LOCAL clock time (offset: OPD_UTC_OFFSET_MINUTES, D-79).
+// The CHECK constraints are in the checks migration.
+model DoctorSchedule {
+  doctorScheduleId     String    @id @default(uuid()) @db.Uuid
+  hospitalId           String    @db.Uuid
+  staffDeploymentId    String    @db.Uuid
+  hospitalDepartmentId String    @db.Uuid
+  scheduleType         String    @db.VarChar(20) // OPD | OT | ON_CALL | OTHER (CHECK in SQL); only OPD makes bookable slots
+  dayOfWeek            Int       @db.SmallInt // 1 = Monday .. 7 = Sunday (CHECK in SQL)
+  startTime            DateTime  @db.Time(6)
+  endTime              DateTime  @db.Time(6)
+  effectiveFrom        DateTime  @db.Date
+  effectiveTo          DateTime? @db.Date
+  scheduleVersion      Int
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+  createdByUserId      String?   @db.Uuid
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+  updatedByUserId      String?   @db.Uuid
+
+  hospital   Hospital            @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  deployment StaffDeployment     @relation(fields: [hospitalId, staffDeploymentId], references: [hospitalId, staffDeploymentId], onDelete: Restrict)
+  department HospitalDepartment  @relation(fields: [hospitalId, hospitalDepartmentId], references: [hospitalId, hospitalDepartmentId], onDelete: Restrict)
+  createdBy  GlobalUser?         @relation("ScheduleCreatedBy", fields: [createdByUserId], references: [userId], onDelete: Restrict)
+  updatedBy  GlobalUser?         @relation("ScheduleUpdatedBy", fields: [updatedByUserId], references: [userId], onDelete: Restrict)
+
+  @@index([staffDeploymentId, dayOfWeek])
+}
+
+// ---------- PD-6 (D-62, D-73): minimal tables behind the patient's records and prescriptions ----------
+
+// M04. Tenant data. Minimal: sourceEncounterId, identityExceptionCode and the created/updated-by columns come with the M04 encounter slice.
+// The extra unique (hospitalId, encounterId, patientId) lets child rows prove they belong to the SAME patient and hospital as their encounter (D-73).
+model Encounter {
+  encounterId     String    @id @default(uuid()) @db.Uuid
+  hospitalId      String    @db.Uuid
+  patientId       String    @db.Uuid
+  encounterNumber String    @db.VarChar(40)
+  encounterType   String    @db.VarChar(12) // ER | OPD | IPD (CHECK in SQL)
+  status          String    @db.VarChar(24) // OPEN | IN_PROGRESS | ADMITTED | REFERRED | DISPOSITIONED | CLOSED (CHECK in SQL)
+  departmentId    String?   @db.Uuid
+  openedAt        DateTime  @db.Timestamptz(6)
+  closedAt        DateTime? @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
+
+  hospital   Hospital            @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  patient    Patient             @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  department HospitalDepartment? @relation(fields: [hospitalId, departmentId], references: [hospitalId, hospitalDepartmentId], onDelete: Restrict)
+  recordFiles PatientRecordFile[]
+  medicationOrders MedicationOrder[]
+
+  @@unique([hospitalId, encounterNumber])
+  @@unique([hospitalId, encounterId, patientId])
+  @@index([patientId, openedAt])
+}
+
+// M04. NOT in the Data Dictionary: PROPOSED (G-3, D-73). One file of a patient's record (the V1.0 MEDICAL_RECORDS row: type, file, record date, doctor).
+// storageKey is an opaque key in a storage provider that is still undecided; it is never shown to anyone. releasedToPatientAt is the release gate (G-7):
+// NULL = the patient sees nothing.
+model PatientRecordFile {
+  patientRecordFileId String    @id @default(uuid()) @db.Uuid
+  hospitalId          String    @db.Uuid
+  patientId           String    @db.Uuid
+  encounterId         String?   @db.Uuid
+  authorUserId        String?   @db.Uuid
+  recordType          String    @db.VarChar(30)
+  recordDate          DateTime  @db.Timestamptz(6)
+  contentType         String    @db.VarChar(100)
+  storageKey          String    @db.VarChar(255)
+  releasedToPatientAt DateTime? @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(6)
+
+  hospital  Hospital   @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  patient   Patient    @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  encounter Encounter? @relation(fields: [hospitalId, encounterId, patientId], references: [hospitalId, encounterId, patientId], onDelete: Restrict)
+  author    GlobalUser? @relation("RecordFileAuthor", fields: [authorUserId], references: [userId], onDelete: Restrict)
+
+  @@index([patientId, recordDate])
+}
+
+// M12. Global catalogue. Minimal (Data Dictionary columns; hospital formulary comes with the pharmacy slice).
+model Medicine {
+  medicineId           String   @id @default(uuid()) @db.Uuid
+  medicineCode         String   @unique @db.VarChar(60)
+  genericName          String   @db.VarChar(180)
+  strength             String   @db.VarChar(80)
+  dosageForm           String   @db.VarChar(50)
+  routeCode            String?  @db.VarChar(30)
+  activeIngredientCode String?  @db.VarChar(80)
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+
+  orderLines MedicationOrderLine[]
+}
+
+// M12. Tenant data. releasedToPatientAt is additive and PROPOSED (G-7, D-73). Minimal: clinicalNoteRef (no ClinicalNote table yet) and the
+// created/updated-by columns are not built. The patient sees an order only when releasedToPatientAt is set.
+model MedicationOrder {
+  medicationOrderId   String    @id @default(uuid()) @db.Uuid
+  hospitalId          String    @db.Uuid
+  encounterId         String    @db.Uuid
+  patientId           String    @db.Uuid
+  prescriberUserId    String    @db.Uuid
+  status              String    @db.VarChar(20) // DRAFT | SIGNED | PARTIALLY_DISPENSED | DISPENSED | CANCELLED (CHECK in SQL)
+  signedAt            DateTime? @db.Timestamptz(6)
+  releasedToPatientAt DateTime? @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(6)
+
+  hospital   Hospital  @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  patient    Patient   @relation(fields: [patientId], references: [patientId], onDelete: Restrict)
+  encounter  Encounter @relation(fields: [hospitalId, encounterId, patientId], references: [hospitalId, encounterId, patientId], onDelete: Restrict)
+  prescriber GlobalUser @relation("OrderPrescriber", fields: [prescriberUserId], references: [userId], onDelete: Restrict)
+  lines      MedicationOrderLine[]
+
+  @@unique([hospitalId, medicationOrderId])
+  @@index([patientId, signedAt])
+}
+
+// M12. Tenant data. instructionsEncrypted is not built (it needs the clinical encryption key decision).
+model MedicationOrderLine {
+  medicationOrderLineId String   @id @default(uuid()) @db.Uuid
+  hospitalId            String   @db.Uuid
+  medicationOrderId     String   @db.Uuid
+  medicineId            String   @db.Uuid
+  doseText              String   @db.VarChar(120)
+  routeCode             String   @db.VarChar(30)
+  frequencyCode         String   @db.VarChar(40)
+  durationDays          Int?
+  quantityPrescribed    Decimal  @db.Decimal(14, 3)
+  createdAt             DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(6)
+
+  hospital Hospital        @relation(fields: [hospitalId], references: [hospitalId], onDelete: Restrict)
+  order    MedicationOrder @relation(fields: [hospitalId, medicationOrderId], references: [hospitalId, medicationOrderId], onDelete: Restrict)
+  medicine Medicine        @relation(fields: [medicineId], references: [medicineId], onDelete: Restrict)
+
+  @@index([hospitalId, medicationOrderId])
+}

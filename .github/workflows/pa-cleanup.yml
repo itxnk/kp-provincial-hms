@@ -1,0 +1,47 @@
+# Calls the protected cleanup endpoint that removes abandoned patient registrations (report 3.6: PENDING longer than the retention period, 24 h by
+# default). The cleanup itself lives in the app (POST /api/internal/cron/pa-cleanup, C-2, D-61); this file is only the TRIGGER. It is safe to run
+# often and in parallel (rows are locked with SKIP LOCKED), and to replace later with your host's own scheduler: the endpoint does not change.
+#
+# One-time setup (repository Settings -> Secrets and variables -> Actions):
+#   secret   CRON_SECRET    the same value as the CRON_SECRET of the deployed app (at least 32 characters)
+#   variable APP_BASE_URL   the deployed app's address, e.g. https://hms.example.gov.pk (no trailing slash)
+# GitHub may delay a scheduled run by several minutes, and pauses scheduled runs of a repository with no activity for 60 days (re-enable under Actions).
+name: PA cleanup
+on:
+  schedule:
+    - cron: "17 * * * *" # hourly, at minute 17
+  workflow_dispatch: {} # run it by hand from the Actions tab
+permissions: {}
+concurrency:
+  group: pa-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Call the cleanup endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_BASE_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::Set the APP_BASE_URL variable and the CRON_SECRET secret (see the comments at the top of this file)."
+            exit 1
+          fi
+          url="${APP_BASE_URL%/}/api/internal/cron/pa-cleanup"
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --max-time 60 --retry 2 --retry-delay 5 --retry-connrefused \
+            --request POST --header "x-cron-secret: ${CRON_SECRET}" \
+            --output "$body" --write-out '%{http_code}' "$url")"
+          echo "HTTP ${status}"
+          cat "$body"; echo
+          if [ "$status" != "200" ]; then
+            echo "::error::The cleanup endpoint answered ${status} (401 = wrong secret, 503 = CRON_SECRET not set in the app, 5xx = the cleanup failed)."
+            exit 1
+          fi
+          if grep -Eq '"more": *true' "$body"; then
+            echo "::notice::More abandoned registrations are still due; the next run continues."
+          fi
