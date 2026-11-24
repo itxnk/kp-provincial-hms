@@ -10,7 +10,7 @@ RUN apk add --no-cache libc6-compat openssl
 
 COPY package.json package-lock.json ./
 
-RUN npm ci --no-audit --no-fund
+RUN npm ci --no-audit --no-fund --ignore-scripts
 
 
 FROM node:${NODE_VERSION} AS builder
