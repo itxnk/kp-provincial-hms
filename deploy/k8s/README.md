@@ -44,7 +44,7 @@ kubectl -n kp-hms create secret generic kp-hms-postgres \\
 # REDIS_URL=redis://kp-hms-redis:6379
 # SESSION_SECRET and the identity/MFA keys required by the app.
 # Keep NODE_ENV=production in the Helm chart; provide real random local-only keys.
-kubectl -n kp-hms create secret generic kp-hms-runtime --from-env-file=.env
+kubectl -n kp-hms create secret generic kp-hms-runtime \\\n  --from-env-file=<(sed -E 's/^([A-Z_][A-Z0-9_]*)=\"(.*)\"$/\\1=\\2/' .env)
 
 kubectl apply -f deploy/k8s/minikube/data-services.yaml
 kubectl -n kp-hms rollout status statefulset/kp-hms-postgres --timeout=180s
