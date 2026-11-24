@@ -1,0 +1,31 @@
+# Local developer profile. Build/load the image into Minikube before installing.
+replicaCount: 1
+
+image:
+  repository: kp-hms
+  tag: local
+  pullPolicy: Never
+
+imagePullSecrets: []
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  host: kp-hms.local
+  path: /
+  pathType: Prefix
+
+podDisruptionBudget:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 750m
+    memory: 768Mi
+
+migration:
+  enabled: true
