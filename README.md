@@ -44,6 +44,56 @@ This repository includes a Helm chart that deploys the same KP Provincial HMS ap
 
 Both environments use the same Helm templates. Environment-specific settings are supplied through separate values files.
 
+## How the two environments work
+
+### Minikube
+
+The local development environment runs on your laptop:
+
+```text
+Your Laptop
+    |
+ Minikube
+    |
+    +--- HMS Web Pods
+    |
+    +--- PostgreSQL 16
+    |
+    +--- Redis 7
+    |
+    +--- Ingress NGINX
+```
+
+The Minikube startup command documented below allocates **2 CPUs and 4 GB RAM** to keep resource usage reasonable on a developer laptop.
+
+### AWS EKS
+
+The cloud deployment flow uses GitHub Actions to publish the application image to GHCR, then runs the application on Amazon EKS:
+
+```text
+                 GitHub
+                    |
+               GitHub Actions
+                    |
+               Docker Image
+                    |
+                   GHCR
+                    |
+                    v
+                AWS EKS
+                    |
+              HMS Web Pods
+                    |
+             Application Service
+                    |
+              AWS Load Balancer
+                    |
+             +------+------+
+             |             |
+          Amazon RDS   ElastiCache
+          PostgreSQL     Redis
+```
+
 ## Deployment package layout
 
 \`\`\`text
