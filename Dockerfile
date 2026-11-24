@@ -11,6 +11,7 @@ RUN apk add --no-cache libc6-compat openssl
 COPY package.json package-lock.json ./
 
 RUN npm ci --no-audit --no-fund --ignore-scripts
+RUN npm rebuild @prisma/engines
 
 
 FROM node:${NODE_VERSION} AS builder
