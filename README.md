@@ -377,3 +377,16 @@ kubectl apply --dry-run=client -f deploy/k8s/minikube/data-services.yaml
 \`\`\`
 
 For the detailed operational runbook, troubleshooting notes and full commands, see [deploy/k8s/README.md](deploy/k8s/README.md).
+
+### One-command Minikube deployment
+
+A helper script is available at the repository root to build the local HMS image and deploy the Minikube stack (PostgreSQL, Redis, Helm application, and migration Job):
+
+```bash
+cp .env.example .env.k8s
+# Edit .env.k8s and configure POSTGRES_PASSWORD, DATABASE_URL, REDIS_URL,
+# and all required application secrets before continuing.
+bash deploy-hms.sh
+```
+
+The script requires Docker, Minikube, kubectl, Helm, and sudo access to add the local hostname to `/etc/hosts`. It expects `DATABASE_URL` to use `kp-hms-postgres:5432/kp_hms` and `REDIS_URL` to use `redis://kp-hms-redis:6379`. Use a URL-safe database password and make sure it matches the password embedded in `DATABASE_URL`. This is a local development helper, not a production deployment script. If PostgreSQL already initialized its persistent volume with a different password, reconcile that database password before rerunning the script.
