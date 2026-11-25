@@ -1,14 +1,29 @@
-node_modules
-.next
+
+# Dependencies
+node_modules/
+
+# Environment files and secrets
 .env
-src/generated
-*.log
 .env.*
 !.env.example
+
+# Build outputs
+.next/
+out/
 dist/
 build/
 coverage/
+
+# Generated files
+src/generated/
+
+# Logs
+*.log
+
+# Local and temporary files
 .DS_Store
 Thumbs.db
 .dev-files
+
+# Local Docker configuration
 docker-compose.local.yml
