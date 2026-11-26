@@ -1,0 +1,50 @@
+name: Helm Chart Validation
+
+on:
+  pull_request:
+    paths:
+      - "deploy/helm/**"
+      - "deploy/k8s/**"
+      - ".github/workflows/helm-validation.yml"
+  push:
+    branches: [develop, main]
+    paths:
+      - "deploy/helm/**"
+      - "deploy/k8s/**"
+      - ".github/workflows/helm-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-render:
+    name: Lint and render Minikube / AWS values
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Helm lint
+        run: helm lint deploy/helm/kp-hms
+
+      - name: Render Minikube manifests
+        run: |
+          helm template kp-hms deploy/helm/kp-hms \
+            --namespace kp-hms \
+            -f deploy/helm/kp-hms/values-minikube.yaml \
+            > /tmp/kp-hms-minikube.yaml
+          test -s /tmp/kp-hms-minikube.yaml
+
+      - name: Render AWS EKS manifests
+        run: |
+          helm template kp-hms deploy/helm/kp-hms \
+            --namespace kp-hms \
+            -f deploy/helm/kp-hms/values-aws.yaml \
+            --set image.tag=sha-validation \
+            > /tmp/kp-hms-eks.yaml
+          test -s /tmp/kp-hms-eks.yaml
