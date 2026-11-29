@@ -132,7 +132,6 @@ kubectl apply --dry-run=client -f deploy/k8s/minikube/data-services.yaml
 
 A successful Helm render is not proof of cluster readiness. Test the chart on a disposable Minikube cluster, then rehearse EKS ingress, secret injection, database failover, restore, migration, rollback and security controls in staging. This package is a deployment starter, not production/go-live approval.
 
-
 ## 3. HMS monitoring (Prometheus + Grafana)
 
 Monitoring is a separate Helm release in namespace `monitoring`, independent from the HMS app release in namespace `kp-hms`. The chart is at `deploy/helm/kp-hms-monitoring`. It includes:
