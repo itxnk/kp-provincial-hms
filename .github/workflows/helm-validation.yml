@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   lint-and-render:
-    name: Lint and render Minikube / AWS values
+    name: Lint and render HMS and monitoring charts
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -29,10 +29,10 @@ jobs:
         with:
           version: v3.17.3
 
-      - name: Helm lint
+      - name: Lint HMS chart
         run: helm lint deploy/helm/kp-hms
 
-      - name: Render Minikube manifests
+      - name: Render Minikube HMS manifests
         run: |
           helm template kp-hms deploy/helm/kp-hms \
             --namespace kp-hms \
@@ -40,7 +40,7 @@ jobs:
             > /tmp/kp-hms-minikube.yaml
           test -s /tmp/kp-hms-minikube.yaml
 
-      - name: Render AWS EKS manifests
+      - name: Render AWS EKS HMS manifests
         run: |
           helm template kp-hms deploy/helm/kp-hms \
             --namespace kp-hms \
@@ -48,3 +48,24 @@ jobs:
             --set image.tag=sha-validation \
             > /tmp/kp-hms-eks.yaml
           test -s /tmp/kp-hms-eks.yaml
+
+      - name: Download monitoring chart dependencies
+        run: helm dependency update deploy/helm/kp-hms-monitoring
+
+      - name: Lint monitoring chart for Minikube and AWS
+        run: |
+          helm lint deploy/helm/kp-hms-monitoring -f deploy/helm/kp-hms-monitoring/values-minikube.yaml
+          helm lint deploy/helm/kp-hms-monitoring -f deploy/helm/kp-hms-monitoring/values-aws.yaml
+
+      - name: Render monitoring chart for Minikube and AWS
+        run: |
+          helm template hms-monitoring deploy/helm/kp-hms-monitoring \
+            --namespace monitoring \
+            -f deploy/helm/kp-hms-monitoring/values-minikube.yaml \
+            > /tmp/kp-hms-monitoring-minikube.yaml
+          helm template hms-monitoring deploy/helm/kp-hms-monitoring \
+            --namespace monitoring \
+            -f deploy/helm/kp-hms-monitoring/values-aws.yaml \
+            > /tmp/kp-hms-monitoring-aws.yaml
+          test -s /tmp/kp-hms-monitoring-minikube.yaml
+          test -s /tmp/kp-hms-monitoring-aws.yaml
