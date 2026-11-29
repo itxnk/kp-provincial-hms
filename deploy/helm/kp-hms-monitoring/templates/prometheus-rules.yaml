@@ -12,7 +12,7 @@ spec:
     - name: kp-hms.availability
       rules:
         - alert: KPHMSDeploymentUnavailable
-          expr: kube_deployment_status_replicas_available{namespace="kp-hms",deployment="kp-hms"} < 1
+          expr: (kube_deployment_status_replicas_available{namespace="kp-hms",deployment="kp-hms"} < 1) or absent(kube_deployment_status_replicas_available{namespace="kp-hms",deployment="kp-hms"})
           for: 5m
           labels:
             severity: critical
