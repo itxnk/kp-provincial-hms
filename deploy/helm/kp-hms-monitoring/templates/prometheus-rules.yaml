@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kp-hms-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: {{ .Release.Name }}
+    app.kubernetes.io/name: kp-hms-monitoring
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  groups:
+    - name: kp-hms.availability
+      rules:
+        - alert: KPHMSDeploymentUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="kp-hms",deployment="kp-hms"} < 1
+          for: 5m
+          labels:
+            severity: critical
+            service: kp-hms
+          annotations:
+            summary: HMS deployment has no available replicas
+            description: The kp-hms Deployment in namespace kp-hms has had no available replicas for 5 minutes.
+        - alert: KPHMSHTTPProbeFailed
+          expr: probe_success{job="kp-hms-http-probe"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            service: kp-hms
+          annotations:
+            summary: HMS HTTP health endpoint is failing
+            description: Blackbox exporter cannot receive a successful HTTP response from the HMS /api/health endpoint.
+        - alert: KPHMSContainerRestarts
+          expr: increase(kube_pod_container_status_restarts_total{namespace="kp-hms",pod=~"kp-hms-.*"}[15m]) > 3
+          for: 2m
+          labels:
+            severity: warning
+            service: kp-hms
+          annotations:
+            summary: HMS container is restarting repeatedly
+            description: An HMS container restarted more than 3 times during the last 15 minutes.
