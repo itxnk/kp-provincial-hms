@@ -252,7 +252,6 @@ A feature-branch push does not publish a container image. A pull request validat
 
 See `docs/PROGRESS.md` for module status, completed work and the next task.
 
-
 ## Monitoring with Prometheus and Grafana
 
 A separate Helm chart installs monitoring without coupling its lifecycle to the HMS application chart:
