@@ -231,7 +231,7 @@ data:
           "targets": [
             {
               "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"kp-hms\",pod=~\"kp-hms-.*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)",
-              "legendFormat": "{{pod}}",
+              "legendFormat": "{{ "{{pod}}" }}",
               "refId": "A"
             }
           ],
@@ -287,7 +287,7 @@ data:
           "targets": [
             {
               "expr": "sum(container_memory_working_set_bytes{namespace=\"kp-hms\",pod=~\"kp-hms-.*\",container!=\"\",container!=\"POD\"}) by (pod)",
-              "legendFormat": "{{pod}}",
+              "legendFormat": "{{ "{{pod}}" }}",
               "refId": "A"
             }
           ],
@@ -343,7 +343,7 @@ data:
           "targets": [
             {
               "expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"kp-hms\",pod=~\"kp-hms-.*\"}[1h])) by (pod)",
-              "legendFormat": "{{pod}}",
+              "legendFormat": "{{ "{{pod}}" }}",
               "refId": "A"
             }
           ],
