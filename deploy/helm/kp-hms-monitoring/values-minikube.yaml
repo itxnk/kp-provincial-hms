@@ -1,0 +1,25 @@
+# Local profile. Monitoring adds memory/CPU load; consider Minikube 2 CPUs / 6 GiB RAM.
+kube-prometheus-stack:
+  prometheus:
+    prometheusSpec:
+      retention: 3d
+      retentionSize: 1500MB
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: 750m
+          memory: 1200Mi
+  grafana:
+    persistence:
+      enabled: false
+
+prometheus-blackbox-exporter:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 96Mi
