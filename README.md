@@ -264,7 +264,8 @@ deploy/helm/kp-hms-monitoring/
 ├── values-minikube.yaml       # low-resource local profile
 ├── values-aws.yaml            # persistent EKS profile
 └── templates/
-    ├── dashboard-hms.yaml     # Grafana dashboard ConfigMap
+    ├── dashboard-hms.yaml     # HMS service overview dashboard
+    ├── dashboard-hms-sre.yaml # SRE troubleshooting dashboard
     └── prometheus-rules.yaml  # HMS availability/restart alerts
 ```
 
@@ -313,7 +314,10 @@ kubectl -n monitoring port-forward svc/hms-monitoring-grafana 3000:80
 kubectl -n monitoring port-forward svc/hms-monitoring-kube-prometheus-prometheus 9090:9090
 ```
 
-In Grafana, open **Dashboards → KP HMS → KP HMS - Overview**. The dashboard is provisioned from a ConfigMap and automatically loaded by Grafana's dashboard sidecar. It shows available/desired replicas, HTTP probe status, HMS pod CPU, memory working set and container restarts.
+In Grafana, open **Dashboards → KP HMS**. Two dashboards are provisioned from labeled ConfigMaps and automatically loaded by Grafana's dashboard sidecar:
+
+- **KP HMS - Overview**: available/desired replicas, HTTP probe status, HMS pod CPU, memory working set and restarts.
+- **KP HMS - SRE Troubleshooting**: HTTP probe duration, per-Pod readiness, desired versus available replicas and recent restarts.
 
 ### What Prometheus collects
 
@@ -326,7 +330,10 @@ The current HMS `/api/health` endpoint is process-level. This setup does not cla
 
 ### Dashboard and alert methods
 
-- **Add/edit dashboard panels:** edit the JSON in `deploy/helm/kp-hms-monitoring/templates/dashboard-hms.yaml`, commit it, then run the Helm upgrade command below. Do not edit the live generated ConfigMap as the source of truth.
+- **Edit an existing dashboard:** change the JSON embedded in `deploy/helm/kp-hms-monitoring/templates/dashboard-hms.yaml` (Overview) or `dashboard-hms-sre.yaml` (SRE Troubleshooting). Keep panel IDs unique within a dashboard and preserve its `uid` so Grafana updates the existing dashboard.
+- **Add a new dashboard:** create another ConfigMap template under `deploy/helm/kp-hms-monitoring/templates/`; add label `grafana_dashboard: "1"`, use a unique dashboard `uid`, and put the dashboard JSON under `data`. The Grafana sidecar discovers labeled ConfigMaps in the `monitoring` namespace.
+- **Explore then save:** use Grafana's panel editor to test a PromQL query, then copy the final query/panel JSON into the Helm template and commit it. The Git-managed Helm template is the source of truth; don't rely on editing the generated live ConfigMap.
+- **Validate:** run `helm dependency update deploy/helm/kp-hms-monitoring`, `helm lint deploy/helm/kp-hms-monitoring -f deploy/helm/kp-hms-monitoring/values-minikube.yaml`, and render with `helm template` before upgrading.
 - **View probe targets:** in Prometheus open **Status → Targets** and find `kp-hms-http-probe`; `probe_success=1` means HTTP succeeded, `0` means it failed.
 - **View alerts:** in Prometheus open **Alerts** or **Rules**. The chart includes `KPHMSDeploymentUnavailable`, `KPHMSHTTPProbeFailed` and `KPHMSContainerRestarts`.
 - **Notifications:** alert rules evaluate in Prometheus, but email/Slack/PagerDuty delivery requires an approved Alertmanager receiver and credentials; none are hard-coded in this chart.
