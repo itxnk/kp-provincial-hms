@@ -251,3 +251,93 @@ A feature-branch push does not publish a container image. A pull request validat
 ## Project status
 
 See `docs/PROGRESS.md` for module status, completed work and the next task.
+
+
+## Monitoring with Prometheus and Grafana
+
+A separate Helm chart installs monitoring without coupling its lifecycle to the HMS application chart:
+
+```text
+deploy/helm/kp-hms-monitoring/
+├── Chart.yaml                 # pinned upstream Helm dependencies
+├── values.yaml                # common Prometheus/Grafana/blackbox settings
+├── values-minikube.yaml       # low-resource local profile
+├── values-aws.yaml            # persistent EKS profile
+└── templates/
+    ├── dashboard-hms.yaml     # Grafana dashboard ConfigMap
+    └── prometheus-rules.yaml  # HMS availability/restart alerts
+```
+
+The chart uses the upstream `kube-prometheus-stack` chart (Prometheus Operator, Prometheus, Grafana, kube-state-metrics and node-exporter) plus Prometheus Blackbox Exporter. Dependency versions are pinned in `Chart.yaml`.
+
+### Install on Minikube
+
+Run after HMS is deployed in namespace `kp-hms`. Monitoring should be installed in namespace `monitoring`.
+
+```bash
+# If the laptop/cluster is resource constrained, allocate about 6 GiB to Minikube
+# (only if your host has enough available memory).
+# minikube stop
+# minikube start --driver=docker --cpus=2 --memory=6144
+
+helm dependency update deploy/helm/kp-hms-monitoring
+
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+
+# Create the Grafana admin credential Secret once; save the password securely.
+GRAFANA_PASSWORD="$(openssl rand -base64 24)"
+printf 'Save this Grafana admin password securely: %s\n' "$GRAFANA_PASSWORD"
+kubectl -n monitoring create secret generic hms-grafana-admin \
+  --from-literal=admin-user=admin \
+  --from-literal=admin-password="$GRAFANA_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
+unset GRAFANA_PASSWORD
+
+helm upgrade --install hms-monitoring deploy/helm/kp-hms-monitoring \
+  --namespace monitoring \
+  -f deploy/helm/kp-hms-monitoring/values-minikube.yaml \
+  --wait --timeout 15m
+
+kubectl get pods -n monitoring
+```
+
+### Open Grafana and Prometheus
+
+Use port-forwarding for local/private access; the chart does not create a public Grafana Ingress.
+
+```bash
+# Grafana: open http://localhost:3000 and sign in with admin + the saved password
+kubectl -n monitoring port-forward svc/hms-monitoring-grafana 3000:80
+
+# Prometheus UI: open http://localhost:9090
+kubectl -n monitoring port-forward svc/hms-monitoring-kube-prometheus-prometheus 9090:9090
+```
+
+In Grafana, open **Dashboards → KP HMS → KP HMS - Overview**. The dashboard is provisioned from a ConfigMap and automatically loaded by Grafana's dashboard sidecar. It shows available/desired replicas, HTTP probe status, HMS pod CPU, memory working set and container restarts.
+
+### What Prometheus collects
+
+- Kubernetes deployment/pod state from kube-state-metrics.
+- Node and container resource metrics from node-exporter and kubelet/cAdvisor.
+- HMS HTTP availability from Blackbox Exporter, probing the internal service URL `http://kp-hms.kp-hms.svc.cluster.local/api/health`.
+- Alert rules for no available HMS replicas, failing HTTP probes and repeated container restarts.
+
+The current HMS `/api/health` endpoint is process-level. This setup does not claim database readiness or application request/route metrics. Add application instrumentation and a dependency-aware readiness endpoint in HMS before relying on those signals for production SLOs.
+
+### Dashboard and alert methods
+
+- **Add/edit dashboard panels:** edit the JSON in `deploy/helm/kp-hms-monitoring/templates/dashboard-hms.yaml`, commit it, then run the Helm upgrade command below. Do not edit the live generated ConfigMap as the source of truth.
+- **View probe targets:** in Prometheus open **Status → Targets** and find `kp-hms-http-probe`; `probe_success=1` means HTTP succeeded, `0` means it failed.
+- **View alerts:** in Prometheus open **Alerts** or **Rules**. The chart includes `KPHMSDeploymentUnavailable`, `KPHMSHTTPProbeFailed` and `KPHMSContainerRestarts`.
+- **Notifications:** alert rules evaluate in Prometheus, but email/Slack/PagerDuty delivery requires an approved Alertmanager receiver and credentials; none are hard-coded in this chart.
+- **Upgrade after changing values or dashboards:**
+
+```bash
+helm upgrade hms-monitoring deploy/helm/kp-hms-monitoring \
+  -n monitoring -f deploy/helm/kp-hms-monitoring/values-minikube.yaml \
+  --wait --timeout 15m
+```
+
+For EKS, use `values-aws.yaml` to enable Prometheus/Grafana persistent volumes and longer retention. Confirm a suitable StorageClass, private access policy, backup/retention plan and approved Grafana access before installing. Do not expose Grafana publicly by default.
+
+**Privacy:** never put patient names, CNICs, hospital patient identifiers or other protected health information into metric labels, dashboard variables, alert annotations or monitoring logs. Keep monitoring focused on service and infrastructure signals.
