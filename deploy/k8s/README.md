@@ -195,6 +195,34 @@ Sign in to Grafana as `admin` using the password saved when creating `hms-grafan
 
 The dashboard is delivered as a ConfigMap labeled `grafana_dashboard: "1"`. Grafana's sidecar watches labeled ConfigMaps in the monitoring namespace and provisions the JSON automatically. The dashboard JSON in Git is the source of truth: edit `deploy/helm/kp-hms-monitoring/templates/dashboard-hms.yaml`, then run `helm upgrade`; the sidecar reloads it.
 
+### Dashboard editing and provisioning
+
+The Helm chart ships two dashboards:
+
+- **KP HMS - Overview**: service availability, replica counts, HTTP probe status, CPU, memory and restart history.
+- **KP HMS - SRE Troubleshooting**: probe duration, readiness by Pod, desired-versus-available replicas and recent restarts.
+
+Grafana's dashboard sidecar watches ConfigMaps in the `monitoring` namespace with the label `grafana_dashboard: "1"`. It loads or updates the dashboards automatically; you do not need to import them manually after a Helm release.
+
+To edit or add a dashboard:
+
+1. Open Grafana and use **Edit** to explore a panel or test a PromQL query.
+2. Copy the finalized query/panel JSON.
+3. Edit the matching source template in `deploy/helm/kp-hms-monitoring/templates/dashboard-hms.yaml` or `dashboard-hms-sre.yaml`.
+4. For a new dashboard, create a ConfigMap template with the dashboard label and a unique JSON `uid`.
+5. Validate and upgrade the chart:
+
+```bash
+helm dependency update deploy/helm/kp-hms-monitoring
+helm lint deploy/helm/kp-hms-monitoring -f deploy/helm/kp-hms-monitoring/values-minikube.yaml
+helm template hms-monitoring deploy/helm/kp-hms-monitoring -n monitoring \
+  -f deploy/helm/kp-hms-monitoring/values-minikube.yaml
+helm upgrade hms-monitoring deploy/helm/kp-hms-monitoring -n monitoring \
+  -f deploy/helm/kp-hms-monitoring/values-minikube.yaml --wait --timeout 15m
+```
+
+Keep panel IDs unique within each dashboard and keep its `uid` stable when editing so Grafana updates the same dashboard. Do not treat a manually edited live ConfigMap as the source of truth; the Helm templates in Git must contain the change.
+
 ### Prometheus targets and queries
 
 Open Prometheus **Status → Targets** and check the `kp-hms-http-probe` job is UP. Try these queries in the Prometheus expression box:
