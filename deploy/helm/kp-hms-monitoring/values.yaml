@@ -1,0 +1,87 @@
+# Monitoring chart dependencies. Keep release namespace "monitoring" because
+# the blackbox scrape target and Grafana dashboard sidecar use that namespace.
+kube-prometheus-stack:
+  enabled: true
+  defaultRules:
+    create: true
+  alertmanager:
+    enabled: true
+  grafana:
+    enabled: true
+    admin:
+      existingSecret: hms-grafana-admin
+      userKey: admin-user
+      passwordKey: admin-password
+    service:
+      type: ClusterIP
+      port: 80
+    persistence:
+      enabled: false
+    sidecar:
+      dashboards:
+        enabled: true
+        label: grafana_dashboard
+        labelValue: "1"
+        searchNamespace: monitoring
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  prometheus:
+    enabled: true
+    prometheusSpec:
+      retention: 7d
+      retentionSize: 3GB
+      scrapeInterval: 30s
+      evaluationInterval: 30s
+      serviceMonitorSelectorNilUsesHelmValues: false
+      podMonitorSelectorNilUsesHelmValues: false
+      additionalScrapeConfigs:
+        - job_name: kp-hms-http-probe
+          metrics_path: /probe
+          scrape_interval: 30s
+          params:
+            module: [http_2xx]
+          static_configs:
+            - targets:
+                - http://kp-hms.kp-hms.svc.cluster.local/api/health
+          relabel_configs:
+            - source_labels: [__address__]
+              target_label: __param_target
+            - source_labels: [__param_target]
+              target_label: instance
+            - target_label: __address__
+              replacement: hms-blackbox-exporter.monitoring.svc.cluster.local:9115
+      resources:
+        requests:
+          cpu: 400m
+          memory: 768Mi
+        limits:
+          cpu: "1"
+          memory: 1536Mi
+  kubeControllerManager:
+    enabled: false
+  kubeScheduler:
+    enabled: false
+  kubeEtcd:
+    enabled: false
+  kubeProxy:
+    enabled: false
+
+prometheus-blackbox-exporter:
+  enabled: true
+  fullnameOverride: hms-blackbox-exporter
+  service:
+    port: 9115
+  serviceMonitor:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
