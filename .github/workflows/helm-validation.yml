@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   lint-and-render:
-    name: Lint and render HMS and monitoring charts
+    name: Lint and render Minikube / AWS values
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -29,10 +29,10 @@ jobs:
         with:
           version: v3.17.3
 
-      - name: Lint HMS chart
+      - name: Helm lint
         run: helm lint deploy/helm/kp-hms
 
-      - name: Render Minikube HMS manifests
+      - name: Render Minikube manifests
         run: |
           helm template kp-hms deploy/helm/kp-hms \
             --namespace kp-hms \
@@ -40,7 +40,7 @@ jobs:
             > /tmp/kp-hms-minikube.yaml
           test -s /tmp/kp-hms-minikube.yaml
 
-      - name: Render AWS EKS HMS manifests
+      - name: Render AWS EKS manifests
         run: |
           helm template kp-hms deploy/helm/kp-hms \
             --namespace kp-hms \
@@ -48,7 +48,6 @@ jobs:
             --set image.tag=sha-validation \
             > /tmp/kp-hms-eks.yaml
           test -s /tmp/kp-hms-eks.yaml
-
       - name: Download monitoring chart dependencies
         run: helm dependency update deploy/helm/kp-hms-monitoring
 
@@ -69,3 +68,36 @@ jobs:
             > /tmp/kp-hms-monitoring-aws.yaml
           test -s /tmp/kp-hms-monitoring-minikube.yaml
           test -s /tmp/kp-hms-monitoring-aws.yaml
+
+      - name: Validate rendered Grafana dashboard JSON
+        run: |
+          python -m pip install --quiet pyyaml
+          python - <<'PY'
+          import json
+          import yaml
+
+          titles = set()
+          for path in (
+              "/tmp/kp-hms-monitoring-minikube.yaml",
+              "/tmp/kp-hms-monitoring-aws.yaml",
+          ):
+              with open(path, encoding="utf-8") as stream:
+                  documents = yaml.safe_load_all(stream)
+                  for document in documents:
+                      if not isinstance(document, dict) or document.get("kind") != "ConfigMap":
+                          continue
+                      labels = document.get("metadata", {}).get("labels", {})
+                      if labels.get("grafana_dashboard") != "1":
+                          continue
+                      for filename, raw_json in document.get("data", {}).items():
+                          dashboard = json.loads(raw_json)
+                          assert dashboard.get("uid"), f"{filename}: dashboard uid is missing"
+                          assert dashboard.get("title"), f"{filename}: dashboard title is missing"
+                          panels = dashboard.get("panels", [])
+                          ids = [panel.get("id") for panel in panels]
+                          assert len(ids) == len(set(ids)), f"{filename}: duplicate panel IDs"
+                          titles.add(dashboard["title"])
+          required = {"KP HMS - Overview", "KP HMS - SRE Troubleshooting"}
+          assert required.issubset(titles), f"Missing expected dashboards: {required - titles}"
+          print(f"Validated Grafana dashboards: {sorted(titles)}")
+          PY
