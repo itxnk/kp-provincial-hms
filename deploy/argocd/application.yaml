@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kp-hms
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/KP-HMS-ORG/kp-provincial-hms.git
+    targetRevision: nk
+    path: deploy/helm/kp-hms
+    helm:
+      releaseName: kp-hms
+      valueFiles:
+        - values.yaml
+        - values-minikube.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kp-hms
+  syncPolicy:
+    automated:
+      selfHeal: true
+    prune: false
+    allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
