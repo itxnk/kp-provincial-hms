@@ -15,15 +15,33 @@ spec:
         app: hms-web
     spec:
       automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
       containers:
         - name: hms-web
           image: kp-hms:staging
           imagePullPolicy: Never
           command: ["node", "server.js"]
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
           ports:
             - containerPort: 3000
               name: http
               protocol: TCP
+
           resources:
             requests:
               memory: "512Mi"
@@ -33,14 +51,28 @@ spec:
               memory: "1Gi"
               cpu: "1000m"
               ephemeral-storage: "1Gi"
+
           envFrom:
             - configMapRef:
                 name: hms-config
             - secretRef:
                 name: hms-secrets
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: next-cache
+              mountPath: /app/.next/cache
+
           livenessProbe:
             httpGet:
               path: /api/health
               port: http
             initialDelaySeconds: 30
             periodSeconds: 10
+
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: next-cache
+          emptyDir: {}
