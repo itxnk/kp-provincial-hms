@@ -133,6 +133,8 @@ beforeAll(async () => {
   await give(superId, "PROVINCIAL_SUPER_ADMIN", { type: "PROVINCE" });
   await give(adminLrh, "HOSPITAL_ADMIN", hospital("LRH"));
   await give(adminKth, "HOSPITAL_ADMIN", hospital("KTH"));
+  // These authorization fixtures represent already-enrolled privileged accounts; keep the reconciliation test isolated.
+  await db.query(`UPDATE "GlobalUser" SET "mfaRequired"=true WHERE "userId" IN ($1::uuid,$2::uuid,$3::uuid)`, [superId, adminLrh, adminKth]);
 });
 afterAll(async () => {
   await db.end();
