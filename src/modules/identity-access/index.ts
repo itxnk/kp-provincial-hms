@@ -32,6 +32,9 @@ export {
   commandRoleNames,
 } from "./domain/workspace-access";
 export type { ActiveAssignment, WorkspaceAccess } from "./domain/workspace-access";
+// D-93 (PROPOSED): reconcile existing privileged assignments with IAM-002 MFA policy.
+export { enforcePrivilegedMfaPolicy } from "./commands/enforce-privileged-mfa-policy";
+export type { EnforcePrivilegedMfaPolicyDeps, EnforcePrivilegedMfaPolicyResult } from "./commands/enforce-privileged-mfa-policy";
 export { assignRole } from "./commands/assign-role";
 export type { AssignRoleDeps, AssignRoleCommandInput, AssignRoleResult } from "./commands/assign-role";
 export { revokeRoleAssignment } from "./commands/revoke-role-assignment";
