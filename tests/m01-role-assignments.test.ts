@@ -6,6 +6,7 @@ import {
   DEFAULT_ASSIGNMENT_POLICY,
   ROLE_ASSIGNMENT_CHANGED,
   assignRole,
+  enforcePrivilegedMfaPolicy,
   createAuthorizer,
   deterministicUuid,
   getActiveAssignments,
@@ -376,6 +377,39 @@ describe("assignRole", () => {
     } finally {
       await db2.end();
     }
+  });
+});
+
+
+describe("enforcePrivilegedMfaPolicy", () => {
+  it("secures existing and future-dated privileged assignments, ends sessions, audits, and is idempotent", async () => {
+    const target = await newUser();
+    const before = await sv(target);
+    await give(target, "HOSPITAL_ADMIN", hospital("LRH"), { validFrom: "2027-01-01T00:00:00Z" });
+
+    const first = await enforcePrivilegedMfaPolicy({ db: runner, now: () => NOW });
+    expect(first).toEqual({ scanned: 1, enabled: 1 });
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(true);
+    expect(await sv(target)).toBe(before + 1n);
+
+    const audit = (await db.query(`SELECT * FROM "AuditEvent" WHERE "resourceId"=$1 AND "actionCode"='iam.mfa.policy_enforced'`, [target])).rows;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actorType: "SYSTEM", scopeType: "SYSTEM", outcome: "SUCCESS", reasonCode: "PRIVILEGED_ROLE" });
+    expect(audit[0].changeSummary).toMatchObject({ roleCodes: ["HOSPITAL_ADMIN"], sessionsEnded: true, policy: "IAM-002" });
+
+    const second = await enforcePrivilegedMfaPolicy({ db: runner, now: () => NOW });
+    expect(second).toEqual({ scanned: 0, enabled: 0 });
+    expect(await sv(target)).toBe(before + 1n);
+    expect(await count("AuditEvent", `"resourceId"=$1 AND "actionCode"='iam.mfa.policy_enforced'`, [target])).toBe(1);
+  });
+
+  it("does not enable MFA for non-privileged or expired privileged assignments", async () => {
+    const target = await newUser();
+    await give(target, "NURSE_WARD_ER_OT", hospital("LRH"));
+    await give(target, "HOSPITAL_ADMIN", hospital("KTH"), { validTo: "2026-11-14T09:00:00Z" });
+    const result = await enforcePrivilegedMfaPolicy({ db: runner, now: () => NOW });
+    expect(result).toEqual({ scanned: 0, enabled: 0 });
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(false);
   });
 });
 
