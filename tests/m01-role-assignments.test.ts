@@ -355,9 +355,10 @@ describe("assignRole", () => {
           }),
         ),
     };
-    await expect(assignRole({ ...deps(), db: failing }, await ctxFor(superId), { userId: target, roleCode: "NURSE_WARD_ER_OT", scope: hospital("LRH") })).rejects.toThrow("outbox down");
+    await expect(assignRole({ ...deps(), db: failing }, await ctxFor(superId), { userId: target, roleCode: "HOSPITAL_ADMIN", scope: hospital("LRH") })).rejects.toThrow("outbox down");
     expect(await count("UserRoleAssignment", `"userId"=$1`, [target])).toBe(0);
     expect(await sv(target)).toBe(before);
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(false);
     expect(await count("AuditEvent")).toBe(auditsBefore);
   });
 
