@@ -279,6 +279,7 @@ describe("assignRole", () => {
   it("an explicit DENY on management beats an ALLOW", async () => {
     const mixed = await newUser();
     await give(mixed, "HOSPITAL_ADMIN", hospital("LRH"));
+    await db.query(`UPDATE "GlobalUser" SET "mfaRequired"=true WHERE "userId"=$1`, [mixed]);
     await give(mixed, "BLOCKED_MANAGER", hospital("LRH"));
     const target = await newUser();
     await expect(assignRole(deps(), await ctxFor(mixed), { userId: target, roleCode: "NURSE_WARD_ER_OT", scope: hospital("LRH") })).rejects.toBeInstanceOf(ForbiddenError);
