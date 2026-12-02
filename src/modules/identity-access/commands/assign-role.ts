@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { DEFAULT_ASSIGNMENT_POLICY, sameWindow, validateAssignInput, validateReasonCode } from "../domain/assignment-rules";
 import type { AssignRoleInput, AssignmentPolicy } from "../domain/assignment-rules";
 import { ROLE_ASSIGNMENT_CHANGED } from "../events";
-import { bumpSessionVersion, findOpenDuplicates, findRoleByCode, hospitalExists, insertAssignment, lockUser } from "../repository/assignment-repository";
+import { bumpSessionVersion, findOpenDuplicates, findRoleByCode, hospitalExists, insertAssignment, lockUser, requireMfaForUser } from "../repository/assignment-repository";
 import { deterministicUuid } from "../seed/seed-access-catalogue";
 
 export interface AssignRoleDeps {
@@ -61,6 +61,9 @@ export async function assignRole(deps: AssignRoleDeps, ctx: RequestContext, inpu
 
     const assignmentId = randomUUID();
     await insertAssignment(tx, { assignmentId, userId: v.userId, roleId: role.roleId, scope: v.scope, validFrom: v.validFrom, validTo: v.validTo, assignedByUserId: actorUserId });
+    // IAM-002 / D-85: privileged role assignment turns MFA on in the SAME transaction. Never auto-disable it later.
+    const mfaRequiredByPolicy = policy.privilegedRoleCodes.has(v.roleCode);
+    const mfaRequirementChanged = mfaRequiredByPolicy ? await requireMfaForUser(tx, v.userId) : false;
     await bumpSessionVersion(tx, v.userId);
 
     const hospitalId = v.scope.type === "HOSPITAL" ? v.scope.hospitalId : null;
@@ -81,6 +84,8 @@ export async function assignRole(deps: AssignRoleDeps, ctx: RequestContext, inpu
           validFrom: v.validFrom.toISOString(),
           validTo: v.validTo ? v.validTo.toISOString() : null,
           sessionsEnded: true,
+          mfaRequiredByPolicy,
+          mfaRequirementChanged,
         },
       },
       outbox: {
