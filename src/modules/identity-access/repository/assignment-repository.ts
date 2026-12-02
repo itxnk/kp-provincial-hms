@@ -39,7 +39,6 @@ export async function lockUser(tx: SqlDb, userId: string): Promise<{ accountStat
   return rows[0] ?? null;
 }
 
-/** Ends every open session of the person: the session cookie carries sessionVersion and is re-checked against this value on each request (D-25). */
 /** Enables the durable MFA requirement without ever weakening an existing account policy. Caller must hold the GlobalUser row lock. */
 export async function requireMfaForUser(tx: SqlDb, userId: string): Promise<boolean> {
   const changed = await tx.$executeRawUnsafe(
@@ -50,6 +49,7 @@ export async function requireMfaForUser(tx: SqlDb, userId: string): Promise<bool
   return changed > 0;
 }
 
+/** Ends every open session of the person: the session cookie carries sessionVersion and is re-checked against this value on each request (D-25). */
 export async function bumpSessionVersion(tx: SqlDb, userId: string): Promise<void> {
   await tx.$executeRawUnsafe(`UPDATE "GlobalUser" SET "sessionVersion" = "sessionVersion" + 1, "updatedAt" = now() WHERE "userId"=$1::uuid`, userId);
 }
