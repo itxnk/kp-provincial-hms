@@ -35,7 +35,7 @@ This is the current IAM-002 set in the Roles Matrix. `PROVINCIAL_POLICY_AUTHORIT
 - Obtain approval of D-85's MFA-secret storage deviation and update the Data Dictionary.
 - Review this policy set with Security and Government IAM owners.
 - Run the full CI suite and the PostgreSQL integration test on the canonical `develop` base.
-- Before production login enforcement, run `npm run staff:enforce-mfa-policy` during a controlled maintenance window; expect affected staff sessions to end and staff to enrol an authenticator on next sign-in.
+- Before production login enforcement, verify `STAFF_MFA_ENC_KEY` and `STAFF_MFA_HMAC_KEY` are provisioned, rotated and available to the app; run `npm run staff:enforce-mfa-policy` during a controlled maintenance window; expect affected staff sessions to end and staff to enrol an authenticator on next sign-in.
 - Verify audit rows and confirm all privileged accounts have `mfaRequired=true`.
 - Keep the operator command available for recovery after later role-policy changes.
 
