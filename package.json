@@ -20,6 +20,7 @@
     "db:seed:records": "tsx scripts/seed-dev-record-file.ts",
     "pa:cleanup": "tsx scripts/cleanup-pending-patients.ts",
     "staff:reset-mfa": "tsx scripts/reset-staff-mfa.ts",
+    "staff:enforce-mfa-policy": "tsx scripts/enforce-privileged-mfa-policy.ts",
     "gen:catalogue": "node scripts/gen-access-catalogue.mjs",
     "test:coverage": "vitest run --coverage"
   },
