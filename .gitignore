@@ -1,14 +1,55 @@
-node_modules
-.next
+# Dependencies
+node_modules/
+
+# Environment files and local secrets
 .env
-src/generated
-*.log
 .env.*
 !.env.example
+!.env.*.example
+.env.k8s
+.env.local
+.env.production
+.env.development
+
+# Secret material and credentials (never commit private keys or local credentials)
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets/
+.secret/
+credentials/
+credentials.json
+service-account*.json
+*-service-account*.json
+
+# Terraform state and local variable files
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Build outputs
+.next/
+out/
 dist/
 build/
 coverage/
+
+# Generated files
+src/generated/
+
+# Logs
+*.log
+
+# Local and temporary files
 .DS_Store
 Thumbs.db
 .dev-files
+*.swp
+*.swo
+
+# Local Docker configuration
 docker-compose.local.yml

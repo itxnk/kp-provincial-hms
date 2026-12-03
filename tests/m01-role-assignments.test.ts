@@ -6,6 +6,7 @@ import {
   DEFAULT_ASSIGNMENT_POLICY,
   ROLE_ASSIGNMENT_CHANGED,
   assignRole,
+  enforcePrivilegedMfaPolicy,
   createAuthorizer,
   deterministicUuid,
   getActiveAssignments,
@@ -132,6 +133,8 @@ beforeAll(async () => {
   await give(superId, "PROVINCIAL_SUPER_ADMIN", { type: "PROVINCE" });
   await give(adminLrh, "HOSPITAL_ADMIN", hospital("LRH"));
   await give(adminKth, "HOSPITAL_ADMIN", hospital("KTH"));
+  // These authorization fixtures represent already-enrolled privileged accounts; keep the reconciliation test isolated.
+  await db.query(`UPDATE "GlobalUser" SET "mfaRequired"=true WHERE "userId" IN ($1::uuid,$2::uuid,$3::uuid)`, [superId, adminLrh, adminKth]);
 });
 afterAll(async () => {
   await db.end();
@@ -198,11 +201,12 @@ describe("assignRole", () => {
     expect(r.validFrom).toEqual(NOW);
     expect(r.validTo).toBeNull();
     expect(await sv(target)).toBe(before + 1n);
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(false);
 
     const audit = (await db.query(`SELECT * FROM "AuditEvent" WHERE "resourceId"=$1`, [res.assignmentId])).rows;
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ actionCode: "iam.role.assign", scopeType: "HOSPITAL", hospitalId: H.LRH, actorUserId: superId, outcome: "SUCCESS", reasonCode: "NEW_POSTING", resourceType: "UserRoleAssignment" });
-    expect(audit[0].changeSummary).toMatchObject({ userId: target, roleCode: "REGISTRATION_OFFICER", scopeType: "HOSPITAL", sessionsEnded: true });
+    expect(audit[0].changeSummary).toMatchObject({ userId: target, roleCode: "REGISTRATION_OFFICER", scopeType: "HOSPITAL", sessionsEnded: true, mfaRequiredByPolicy: false, mfaRequirementChanged: false });
 
     const ob = (await db.query(`SELECT * FROM "OutboxEvent" WHERE "aggregateId"=$1`, [res.assignmentId])).rows;
     expect(ob).toHaveLength(1);
@@ -236,10 +240,22 @@ describe("assignRole", () => {
 
   it("privileged roles need province-level authority", async () => {
     const target = await newUser();
-    const input = { userId: target, roleCode: "HOSPITAL_ADMIN", scope: hospital("LRH") };
+    const input = { userId: target, roleCode: "HOSPITAL_ADMIN", scope: hospital("LRH"), validFrom: new Date("2027-01-01T00:00:00Z") };
     await expect(assignRole(deps(), await ctxFor(adminLrh), input)).rejects.toBeInstanceOf(ForbiddenError);
     expect(await count("UserRoleAssignment", `"userId"=$1`, [target])).toBe(0);
-    expect((await assignRole(deps(), await ctxFor(superId), input)).created).toBe(true);
+    const assigned = await assignRole(deps(), await ctxFor(superId), input);
+    expect(assigned.created).toBe(true);
+    // MFA is required immediately, even for a future-dated privileged assignment.
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(true);
+    const audit = (await db.query(`SELECT "changeSummary" FROM "AuditEvent" WHERE "resourceId"=$1`, [assigned.assignmentId])).rows[0];
+    expect(audit.changeSummary).toMatchObject({ mfaRequiredByPolicy: true, mfaRequirementChanged: true });
+  });
+
+  it("does not weaken an existing MFA requirement when assigning a non-privileged role", async () => {
+    const target = await newUser();
+    await db.query(`UPDATE "GlobalUser" SET "mfaRequired"=true WHERE "userId"=$1`, [target]);
+    await assignRole(deps(), await ctxFor(superId), { userId: target, roleCode: "REGISTRATION_OFFICER", scope: hospital("LRH") });
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(true);
   });
 
   it("a person cannot change their own roles", async () => {
@@ -263,6 +279,7 @@ describe("assignRole", () => {
   it("an explicit DENY on management beats an ALLOW", async () => {
     const mixed = await newUser();
     await give(mixed, "HOSPITAL_ADMIN", hospital("LRH"));
+    await db.query(`UPDATE "GlobalUser" SET "mfaRequired"=true WHERE "userId"=$1`, [mixed]);
     await give(mixed, "BLOCKED_MANAGER", hospital("LRH"));
     const target = await newUser();
     await expect(assignRole(deps(), await ctxFor(mixed), { userId: target, roleCode: "NURSE_WARD_ER_OT", scope: hospital("LRH") })).rejects.toBeInstanceOf(ForbiddenError);
@@ -339,9 +356,10 @@ describe("assignRole", () => {
           }),
         ),
     };
-    await expect(assignRole({ ...deps(), db: failing }, await ctxFor(superId), { userId: target, roleCode: "NURSE_WARD_ER_OT", scope: hospital("LRH") })).rejects.toThrow("outbox down");
+    await expect(assignRole({ ...deps(), db: failing }, await ctxFor(superId), { userId: target, roleCode: "HOSPITAL_ADMIN", scope: hospital("LRH") })).rejects.toThrow("outbox down");
     expect(await count("UserRoleAssignment", `"userId"=$1`, [target])).toBe(0);
     expect(await sv(target)).toBe(before);
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(false);
     expect(await count("AuditEvent")).toBe(auditsBefore);
   });
 
@@ -363,6 +381,39 @@ describe("assignRole", () => {
     } finally {
       await db2.end();
     }
+  });
+});
+
+
+describe("enforcePrivilegedMfaPolicy", () => {
+  it("secures existing and future-dated privileged assignments, ends sessions, audits, and is idempotent", async () => {
+    const target = await newUser();
+    const before = await sv(target);
+    await give(target, "HOSPITAL_ADMIN", hospital("LRH"), { validFrom: "2027-01-01T00:00:00Z" });
+
+    const first = await enforcePrivilegedMfaPolicy({ db: runner, now: () => NOW });
+    expect(first).toEqual({ scanned: 1, enabled: 1 });
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(true);
+    expect(await sv(target)).toBe(before + 1n);
+
+    const audit = (await db.query(`SELECT * FROM "AuditEvent" WHERE "resourceId"=$1 AND "actionCode"='iam.mfa.policy_enforced'`, [target])).rows;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actorType: "SYSTEM", scopeType: "SYSTEM", outcome: "SUCCESS", reasonCode: "PRIVILEGED_ROLE" });
+    expect(audit[0].changeSummary).toMatchObject({ roleCodes: ["HOSPITAL_ADMIN"], sessionsEnded: true, policy: "IAM-002" });
+
+    const second = await enforcePrivilegedMfaPolicy({ db: runner, now: () => NOW });
+    expect(second).toEqual({ scanned: 0, enabled: 0 });
+    expect(await sv(target)).toBe(before + 1n);
+    expect(await count("AuditEvent", `"resourceId"=$1 AND "actionCode"='iam.mfa.policy_enforced'`, [target])).toBe(1);
+  });
+
+  it("does not enable MFA for non-privileged or expired privileged assignments", async () => {
+    const target = await newUser();
+    await give(target, "NURSE_WARD_ER_OT", hospital("LRH"));
+    await give(target, "HOSPITAL_ADMIN", hospital("KTH"), { validTo: "2026-11-14T09:00:00Z" });
+    const result = await enforcePrivilegedMfaPolicy({ db: runner, now: () => NOW });
+    expect(result).toEqual({ scanned: 0, enabled: 0 });
+    expect((await db.query(`SELECT "mfaRequired" FROM "GlobalUser" WHERE "userId"=$1`, [target])).rows[0].mfaRequired).toBe(false);
   });
 });
 

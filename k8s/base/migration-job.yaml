@@ -1,0 +1,63 @@
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hms-migration
+  namespace: kp-hms
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app: hms-migration
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: migration
+          image: kp-hms:staging
+          imagePullPolicy: Never
+          command: ["node"]
+          args:
+            - "./node_modules/prisma/build/index.js"
+            - "migrate"
+            - "deploy"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+              ephemeral-storage: "256Mi"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+              ephemeral-storage: "512Mi"
+
+          envFrom:
+            - configMapRef:
+                name: hms-config
+            - secretRef:
+                name: hms-secrets
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: tmp
+          emptyDir: {}

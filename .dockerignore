@@ -1,31 +1,58 @@
+# Dependencies
 node_modules
-npm-debug.log*
 
+# Next.js and build output
 .next
 out
+src/generated
+coverage
+.nyc_output
+**/*.tsbuildinfo
 
-.git
-.gitignore
-
+# Environment files and secrets
 .env
 .env.*
-!.env.example
+**/*.pem
 
+# Git and CI
+.git
+.gitignore
+.gitattributes
+.github
+
+# Tests
 tests
-*.test.ts
-*.spec.ts
+**/*.test.ts
+**/*.spec.ts
 vitest.config.ts
 
-tsconfig.tsbuildinfo
-
+# Documentation and scripts
 docs
 scripts
-
-CLAUDE.md
+**/*.md
 test.txt
-README.md
+sonar-project.properties
 
+# Docker configuration
+Dockerfile
+docker-compose*.yml
+docker-compose*.yaml
+compose*.yaml
+.dockerignore
+
+# Development artifacts
+.dev-files
+.vercel
+.turbo
+
+# Logs and temporary files
+**/*.log
+npm-debug.log*
+
+# IDE and operating system files
+.DS_Store
+Thumbs.db
 .vscode
 .idea
-*.swp
-*.swo
+**/*.swp
+**/*.swo

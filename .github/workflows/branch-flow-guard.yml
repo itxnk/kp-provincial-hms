@@ -1,0 +1,24 @@
+name: Branch flow guard
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  enforce:
+    name: Only develop may target main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify pull request source branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" != "develop" ]]; then
+            echo "::error::Pull requests into main must come from develop. Open your feature/fix PR into develop first."
+            exit 1
+          fi
+          echo "Source branch is develop; branch flow is valid."

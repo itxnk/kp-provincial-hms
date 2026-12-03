@@ -1,8 +1,10 @@
+
 {{- if .Values.migration.enabled }}
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ include "kp-hms.fullname" . }}-migrate
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "kp-hms.labels" . | nindent 4 }}
   annotations:
@@ -20,6 +22,12 @@ spec:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -33,6 +41,12 @@ spec:
             - ./node_modules/prisma/build/index.js
             - migrate
             - deploy
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           env:
             {{- range $key, $value := .Values.env }}
             - name: {{ $key }}
@@ -43,4 +57,10 @@ spec:
                 name: {{ required "runtime.existingSecret must name a pre-created Secret" .Values.runtime.existingSecret }}
           resources:
             {{- toYaml .Values.migration.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
 {{- end }}
