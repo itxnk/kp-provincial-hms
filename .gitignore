@@ -53,3 +53,4 @@ Thumbs.db
 
 # Local Docker configuration
 docker-compose.local.yml
+.patient-identity-keys
