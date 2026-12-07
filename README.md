@@ -347,3 +347,4 @@ helm upgrade hms-monitoring deploy/helm/kp-hms-monitoring \
 For EKS, use `values-aws.yaml` to enable Prometheus/Grafana persistent volumes and longer retention. Confirm a suitable StorageClass, private access policy, backup/retention plan and approved Grafana access before installing. Do not expose Grafana publicly by default.
 
 **Privacy:** never put patient names, CNICs, hospital patient identifiers or other protected health information into metric labels, dashboard variables, alert annotations or monitoring logs. Keep monitoring focused on service and infrastructure signals.
+# kp-provincial-hms
